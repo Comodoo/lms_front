@@ -33,8 +33,8 @@ import { useEffect, useState } from 'react';
 /** Canonical permission codes only — "Fees & Payments" is a single `fees` module. */
 const navigation = [
     { name: 'Dashboard', href: '/accountant/dashboard', icon: LayoutDashboard, module: 'dashboard', action: 'view' },
-    { name: 'Payments', href: '/accountant/payments', icon: DollarSign, module: 'fees', action: 'view' },
-    { name: 'Student Fees', href: '/accountant/student-fees', icon: Users, module: 'fees', action: 'view' },
+    { name: 'Payments', href: '/accountant/payments', icon: DollarSign, module: 'payments', action: 'view' },
+    { name: 'Student Fees', href: '/accountant/student-fees', icon: Users, module: 'payments', action: 'view' },
     { name: 'Reports', href: '/accountant/reports', icon: BarChart3, module: 'reports', action: 'view' },
 ] as const;
 

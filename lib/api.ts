@@ -175,6 +175,10 @@ export const authApi = {
     return apiFetch('/auth/logout', { method: 'POST' });
   },
 
+  async changePassword(data: { current_password: string; password: string; password_confirmation: string }) {
+    return apiFetch<{ message: string }>('/auth/password', { method: 'POST', body: JSON.stringify(data) });
+  },
+
   async getProfile() {
     return apiFetch('/auth/profile');
   },
@@ -270,6 +274,10 @@ export const paymentsApi = {
       method: 'POST',
       body: JSON.stringify(data),
     });
+  },
+
+  async sendReceipt(id: string | number) {
+    return apiFetch<{ message: string }>(`/payments/${id}/send-receipt`, { method: 'POST' });
   },
 
   async verifyCashPayment(id: string, data: any) {

@@ -138,21 +138,64 @@ export default function StudentFeesPage() {
     setIsReceiptOpen(true);
   };
 
+  // Print the receipt from its own frame, so the rest of the page, the dialog's
+  // positioning and its scroll limits cannot leak into the printout.
   const printReceipt = () => {
-    window.print();
+    const receipt = document.getElementById('receipt-print-area');
+    if (!receipt) return;
+
+    const frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+    document.body.appendChild(frame);
+
+    const doc = frame.contentDocument;
+    const win = frame.contentWindow;
+    if (!doc || !win) {
+      frame.remove();
+      return;
+    }
+
+    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map((node) => node.outerHTML)
+      .join('');
+
+    doc.open();
+    doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receipt RCT-${String(receiptData?.payment.id ?? '').padStart(6, '0')}</title>${styles}
+      <style>
+        @page { size: A5 portrait; margin: 12mm; }
+        html, body { background: #fff !important; margin: 0; padding: 0; }
+        * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        #receipt-print-area { max-width: 100%; margin: 0 auto; break-inside: avoid; }
+      </style></head><body>${receipt.outerHTML}</body></html>`);
+    doc.close();
+
+    const run = () => {
+      win.focus();
+      win.print();
+      setTimeout(() => frame.remove(), 1000);
+    };
+    // Wait for the logo and stylesheets, otherwise the print preview is unstyled.
+    const images = Array.from(doc.images);
+    const pending = images.filter((img) => !img.complete);
+    if (pending.length === 0) {
+      setTimeout(run, 300);
+    } else {
+      let left = pending.length;
+      const done = () => { if (--left === 0) setTimeout(run, 300); };
+      pending.forEach((img) => { img.onload = done; img.onerror = done; });
+    }
   };
 
-  const handleSendReceipt = (payment: any, student: any, e: React.MouseEvent) => {
+  const handleSendReceipt = async (payment: any, e: React.MouseEvent) => {
     e.stopPropagation();
-    Swal.fire({
-      title: 'Sending Receipt',
-      text: `Sending receipt #${payment.control_number || payment.id} to ${student.email || 'student email'}...`,
-      icon: 'info',
-      timer: 1500,
-      showConfirmButton: false
-    }).then(() => {
-      Swal.fire('Sent!', 'Receipt has been successfully sent to the student.', 'success');
-    });
+    Swal.fire({ title: 'Sending receipt…', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const res: any = await paymentsApi.sendReceipt(payment.id);
+    if (res.error) {
+      Swal.fire('Not sent', res.error, 'error');
+      return;
+    }
+    Swal.fire('Sent', res.data?.message || 'The receipt has been emailed.', 'success');
   };
 
   const filteredStudents = students.map(student => {
@@ -395,7 +438,7 @@ export default function StudentFeesPage() {
                                                       variant="outline"
                                                       size="sm"
                                                       className="h-8 border-primary/20 text-primary hover:bg-primary hover:text-white"
-                                                      onClick={(e) => handleSendReceipt(payment, student, e)}
+                                                      onClick={(e) => handleSendReceipt(payment, e)}
                                                     >
                                                       <Send className="h-3.5 w-3.5 mr-1.5" />
                                                       Send Receipt
@@ -477,16 +520,16 @@ export default function StudentFeesPage() {
             </div>
 
             {receiptData && (
-              <div className="p-8 print:p-0 relative bg-white">
+              <div id="receipt-print-area" className="p-8 relative bg-white overflow-hidden text-slate-900">
                 
                 {/* Official Header */}
                 <div className="text-center space-y-2 mb-8 border-b-2 border-dashed pb-6">
                   <div className="mx-auto flex justify-center mb-4">
-                    <img src="/logo.png" alt="Zanzibar Metropolitan College Logo" className="h-20 object-contain" />
+                    <img src={`${window.location.origin}/logo.png`} alt="Zanzibar Metropolitan College Logo" className="h-20 object-contain" />
                   </div>
                   <h2 className="text-2xl font-black uppercase tracking-widest text-primary">Official Receipt</h2>
                   <p className="text-muted-foreground font-medium text-sm">Zanzibar Metropolitan College</p>
-                  <p className="text-xs text-muted-foreground">Receipt No: #{receiptData.payment.id}-{Math.floor(Math.random() * 10000)}</p>
+                  <p className="text-xs text-muted-foreground">Receipt No: RCT-{String(receiptData.payment.id).padStart(6, '0')}</p>
                 </div>
 
                 {/* Details Grid */}
@@ -514,7 +557,7 @@ export default function StudentFeesPage() {
                   <div className="grid grid-cols-2 pb-2 border-b">
                     <span className="text-muted-foreground font-medium">Date Processed:</span>
                     <span className="font-bold text-right">
-                      {new Date(receiptData.payment.paid_at || new Date()).toLocaleString()}
+                      {new Date(receiptData.payment.paid_at || receiptData.payment.created_at || Date.now()).toLocaleString()}
                     </span>
                   </div>
                 </div>
@@ -526,42 +569,23 @@ export default function StudentFeesPage() {
                 </div>
 
                 {/* Footer Stamp */}
-                <div className="text-center mt-12 pt-8 border-t space-y-1">
+                <div className="text-center mt-8 pt-6 border-t space-y-1">
                   <p className="text-xs text-muted-foreground">This is an electronically generated receipt.</p>
-                  <p className="text-[10px] text-muted-foreground/50">Issued on {new Date().toLocaleString()}</p>
+                  <p className="text-[10px] text-muted-foreground">Printed on {new Date().toLocaleString()}</p>
                 </div>
 
-                {/* Decorative Background Stamp */}
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.03] pointer-events-none rotate-[-30deg]">
-                   <span className="text-8xl font-black uppercase">PAID</span>
-                </div>
+                {/* Decorative Background Stamp, only for payments that are really paid */}
+                {receiptData.payment.status === 'completed' && (
+                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.06] pointer-events-none rotate-[-30deg]">
+                    <span className="text-8xl font-black uppercase">PAID</span>
+                  </div>
+                )}
               </div>
             )}
           </div>
         </DialogContent>
       </Dialog>
       
-      <style dangerouslySetInnerHTML={{__html: `
-        @media print {
-          body * {
-            visibility: hidden;
-          }
-          .print\\:hidden {
-            display: none !important;
-          }
-          [role="dialog"], [role="dialog"] * {
-            visibility: visible;
-          }
-          [role="dialog"] {
-            position: absolute;
-            left: 0;
-            top: 0;
-            margin: 0;
-            padding: 0;
-            width: 100%;
-          }
-        }
-      `}} />
     </div>
   );
 }

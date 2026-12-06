@@ -83,7 +83,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       return;
     }
 
-    if (!canAccessAdminPanel()) {
+    // Accountants have their own portal, even though their role holds some permissions.
+    if (!canAccessAdminPanel() || user?.role === 'accountant') {
       router.replace(user?.role === 'instructor' ? '/instructor' : user?.role === 'accountant' ? '/accountant/dashboard' : '/dashboard');
       return;
     }
@@ -107,7 +108,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   // Guard the first paint too, not just the effect above.
   if (!mounted || isLoading) return <AuthLoadingScreen />;
-  if (!isAuthenticated || !canAccessAdminPanel()) return null;
+  if (!isAuthenticated || !canAccessAdminPanel() || user?.role === 'accountant') return null;
 
   /**
    * Page-level authorization, keyed off the URL. Hiding a sidebar link is not

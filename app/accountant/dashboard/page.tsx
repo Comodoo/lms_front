@@ -14,6 +14,7 @@ import {
   Filter
 } from 'lucide-react';
 import Link from 'next/link';
+import { StudentPaymentTable } from '@/components/accountant/student-payment-table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { apiClient } from '@/lib/api-client';
 import {
@@ -143,18 +144,11 @@ export default function AccountantDashboardPage() {
       revenue: chartDataMap[year]
     }));
 
-  // Get top 5 most recent payments
-  const recentPayments = [...filteredPayments]
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .slice(0, 5)
-    .map(p => ({
-      id: p.id,
-      student: p.student_name || (p.registration ? `${p.registration.first_name} ${p.registration.last_name}` : 'Unknown'),
-      amount: `TSH ${Number(p.amount).toLocaleString()}`,
-      type: p.fee_type?.replace(/_/g, ' '),
-      status: p.status,
-      date: new Date(p.created_at).toLocaleDateString()
-    }));
+  const markApproved = (paymentId: number) => {
+    setPayments((prev) =>
+      prev.map((p) => (p.id === paymentId ? { ...p, status: 'completed', paid_at: new Date().toISOString() } : p))
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -273,44 +267,12 @@ export default function AccountantDashboardPage() {
       <Card>
         <CardHeader>
           <CardTitle>Recent Payments</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            The 5 students with the latest activity. Expand a row for details and approval.
+          </p>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b">
-                  <th className="text-left py-3 px-4 font-medium text-muted-foreground">Payment ID</th>
-                  <th className="text-left py-3 px-4 font-medium text-muted-foreground">Student</th>
-                  <th className="text-left py-3 px-4 font-medium text-muted-foreground">Type</th>
-                  <th className="text-left py-3 px-4 font-medium text-muted-foreground">Amount</th>
-                  <th className="text-left py-3 px-4 font-medium text-muted-foreground">Status</th>
-                  <th className="text-left py-3 px-4 font-medium text-muted-foreground">Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentPayments.map((payment) => (
-                  <tr key={payment.id} className="border-b last:border-0 hover:bg-muted/50">
-                    <td className="py-3 px-4 font-medium">{payment.id}</td>
-                    <td className="py-3 px-4">{payment.student}</td>
-                    <td className="py-3 px-4">{payment.type}</td>
-                    <td className="py-3 px-4 font-medium">{payment.amount}</td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                          payment.status === 'completed'
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-yellow-100 text-yellow-800'
-                        }`}
-                      >
-                        {payment.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-muted-foreground">{payment.date}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <StudentPaymentTable payments={filteredPayments} onApproved={markApproved} limit={5} />
         </CardContent>
       </Card>
 
@@ -332,33 +294,37 @@ export default function AccountantDashboardPage() {
           </Card>
         </Link>
 
-        <Card className="bg-blue-50 border-blue-200">
-          <CardContent className="p-6">
-            <div className="flex items-center gap-4">
-              <div className="h-12 w-12 rounded-full bg-blue-100 flex items-center justify-center">
-                <Users className="h-6 w-6 text-blue-600" />
+        <Link href="/accountant/student-fees">
+          <Card className="bg-blue-50 border-blue-200 hover:bg-blue-100 transition-colors cursor-pointer h-full">
+            <CardContent className="p-6">
+              <div className="flex items-center gap-4">
+                <div className="h-12 w-12 rounded-full bg-blue-100 flex items-center justify-center">
+                  <Users className="h-6 w-6 text-blue-600" />
+                </div>
+                <div>
+                  <h3 className="font-semibold">Student Fee Lookup</h3>
+                  <p className="text-sm text-muted-foreground">Search student payment history</p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-semibold">Student Fee Lookup</h3>
-                <p className="text-sm text-muted-foreground">Search student payment history</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card className="bg-green-50 border-green-200">
-          <CardContent className="p-6">
-            <div className="flex items-center gap-4">
-              <div className="h-12 w-12 rounded-full bg-green-100 flex items-center justify-center">
-                <TrendingUp className="h-6 w-6 text-green-600" />
+        <Link href="/accountant/reports">
+          <Card className="bg-green-50 border-green-200 hover:bg-green-100 transition-colors cursor-pointer h-full">
+            <CardContent className="p-6">
+              <div className="flex items-center gap-4">
+                <div className="h-12 w-12 rounded-full bg-green-100 flex items-center justify-center">
+                  <TrendingUp className="h-6 w-6 text-green-600" />
+                </div>
+                <div>
+                  <h3 className="font-semibold">Generate Reports</h3>
+                  <p className="text-sm text-muted-foreground">Monthly financial reports</p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-semibold">Generate Reports</h3>
-                <p className="text-sm text-muted-foreground">Monthly financial reports</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
     </div>
   );

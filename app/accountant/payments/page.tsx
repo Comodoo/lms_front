@@ -17,8 +17,8 @@ import { Search, Download, TrendingUp, CheckCircle, DollarSign, Plus, MoreHorizo
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { apiClient } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
-import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import Swal from 'sweetalert2';
+import { StudentPaymentTable } from '@/components/accountant/student-payment-table';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -40,7 +40,10 @@ if (typeof document !== 'undefined') {
 }
 
 export default function AccountantPaymentsPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, can } = useAuth();
+  const canCreateFee = can('fees', 'create');
+  const canUpdateFee = can('fees', 'update');
+  const canDeleteFee = can('fees', 'delete');
   const router = useRouter();
 
   const [fees, setFees] = useState<any[]>([]);
@@ -56,9 +59,6 @@ export default function AccountantPaymentsPage() {
   const [filterSemester, setFilterSemester] = useState('all');
   const [filterStudentYear, setFilterStudentYear] = useState('all');
   const [filterProgram, setFilterProgram] = useState('all');
-
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
 
   // Fee Form State
   const [isFeeDialogOpen, setIsFeeDialogOpen] = useState(false);
@@ -192,6 +192,12 @@ export default function AccountantPaymentsPage() {
       setIsFeeDialogOpen(true);
   };
 
+  const markApproved = (paymentId: number) => {
+    setPayments((prev) =>
+      prev.map((p) => (p.id === paymentId ? { ...p, status: 'completed', paid_at: new Date().toISOString() } : p))
+    );
+  };
+
   const filteredPayments = payments.filter((p) => {
     const paymentYear = new Date(p.created_at).getFullYear().toString();
     if (filterYear !== 'all' && paymentYear !== filterYear) return false;
@@ -215,15 +221,13 @@ export default function AccountantPaymentsPage() {
     return true;
   });
 
-  // Pagination logic
-  const totalPages = Math.ceil(filteredPayments.length / itemsPerPage);
-  const paginatedPayments = filteredPayments.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-
   const totalRevenue = filteredPayments
     .filter(p => p.status === 'completed')
     .reduce((sum, p) => sum + Number(p.amount), 0);
 
-  const completedRegistrations = filteredPayments.filter(p => p.status === 'completed').length;
+  const payingStudents = new Set(
+    filteredPayments.filter(p => p.status === 'completed').map(p => p.registration_id)
+  ).size;
 
   const filteredFees = fees.filter(
       (f) =>
@@ -317,7 +321,7 @@ export default function AccountantPaymentsPage() {
                 </SelectContent>
               </Select>
             </div>
-            <Button variant="outline" onClick={() => router.push('/admin/reports')}>
+            <Button variant="outline" onClick={() => router.push('/accountant/reports')}>
               <Download className="w-4 h-4 mr-2" />
               Go to Reports
             </Button>
@@ -341,12 +345,12 @@ export default function AccountantPaymentsPage() {
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
                   <CheckCircle className="w-4 h-4 text-green-600" />
-                  Paid Registrations
+                  Paying Students
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-bold text-green-600">{completedRegistrations}</div>
-                <p className="text-xs text-muted-foreground mt-1">Students with complete registration</p>
+                <div className="text-3xl font-bold text-green-600">{payingStudents}</div>
+                <p className="text-xs text-muted-foreground mt-1">Students with at least one completed payment</p>
               </CardContent>
             </Card>
 
@@ -369,71 +373,10 @@ export default function AccountantPaymentsPage() {
           <Card>
             <CardHeader>
               <CardTitle>Recent Transactions</CardTitle>
-              <CardDescription>A list of all student fee payments and their statuses</CardDescription>
+              <CardDescription>Payments grouped by student. Expand a row for details and approval.</CardDescription>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Student Name</TableHead>
-                    <TableHead>Reg. Number</TableHead>
-                    <TableHead>Fee Type</TableHead>
-                    <TableHead>Control Number</TableHead>
-                    <TableHead>Amount (TSH)</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {paginatedPayments.map((payment) => (
-                    <TableRow key={payment.id}>
-                      <TableCell className="font-medium">
-                        {payment.registration ? `${payment.registration.first_name} ${payment.registration.last_name}` : 'Unknown'}
-                      </TableCell>
-                      <TableCell>{payment.registration?.registration_number || (payment.registration ? `ZMC-${String(new Date(payment.registration.created_at || payment.created_at || Date.now()).getFullYear()).slice(-2)}-01-${String(payment.registration.id).padStart(4, '0')}` : 'N/A')}</TableCell>
-                      <TableCell className="capitalize">{payment.fee_type?.replace(/_/g, ' ')}</TableCell>
-                      <TableCell className="font-mono text-xs">{payment.control_number}</TableCell>
-                      <TableCell>{Number(payment.amount).toLocaleString()}</TableCell>
-                      <TableCell>{new Date(payment.paid_at || payment.created_at).toLocaleDateString()}</TableCell>
-                      <TableCell>
-                        <Badge variant={payment.status === 'completed' ? 'secondary' : 'outline'} className={payment.status === 'completed' ? 'bg-green-100 text-green-800 border-green-200' : ''}>
-                          {payment.status}
-                        </Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {filteredPayments.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={7} className="text-center py-4 text-muted-foreground">
-                        No payments found
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-              {totalPages > 1 && (
-                <div className="mt-4 flex justify-end">
-                  <Pagination>
-                    <PaginationContent>
-                      <PaginationItem>
-                        <PaginationPrevious 
-                          onClick={() => setCurrentPage(p => Math.max(1, p - 1))} 
-                          className={currentPage === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
-                        />
-                      </PaginationItem>
-                      <PaginationItem>
-                        <span className="text-sm px-4">Page {currentPage} of {totalPages}</span>
-                      </PaginationItem>
-                      <PaginationItem>
-                        <PaginationNext 
-                          onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} 
-                          className={currentPage === totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"}
-                        />
-                      </PaginationItem>
-                    </PaginationContent>
-                  </Pagination>
-                </div>
-              )}
+              <StudentPaymentTable payments={filteredPayments} onApproved={markApproved} />
             </CardContent>
           </Card>
         </TabsContent>
@@ -450,9 +393,11 @@ export default function AccountantPaymentsPage() {
                         className="pl-10 h-9"
                     />
                 </div>
-                <Button onClick={() => openFeeDialog()} className="gap-2 h-9">
+                {canCreateFee && (
+                  <Button onClick={() => openFeeDialog()} className="gap-2 h-9">
                     <Plus className="h-4 w-4" /> Create Fee
                 </Button>
+                )}
             </div>
 
             <Card>
@@ -504,6 +449,7 @@ export default function AccountantPaymentsPage() {
                                             <div className="flex flex-col items-center gap-1">
                                               <Switch 
                                                 checked={fee.is_active} 
+                                                disabled={!canUpdateFee}
                                                 onCheckedChange={() => toggleFeeStatus(fee)} 
                                               />
                                               <span className={`text-[10px] ${fee.is_active ? 'text-green-600' : 'text-muted-foreground'}`}>
@@ -512,6 +458,7 @@ export default function AccountantPaymentsPage() {
                                             </div>
                                         </td>
                                         <td className="py-2 px-4 text-right">
+                                            {(canUpdateFee || canDeleteFee) && (
                                             <DropdownMenu>
                                                 <DropdownMenuTrigger asChild>
                                                     <Button variant="ghost" size="icon" className="h-7 w-7">
@@ -519,17 +466,24 @@ export default function AccountantPaymentsPage() {
                                                     </Button>
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end">
-                                                    <DropdownMenuItem onClick={() => openFeeDialog(fee)}>
+                                                    {canUpdateFee && (
+                                                      <>
+                                                        <DropdownMenuItem onClick={() => openFeeDialog(fee)}>
                                                         <Edit className="mr-2 h-4 w-4" /> Edit
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem onClick={() => toggleFeeStatus(fee)}>
                                                         <CheckCircle className="mr-2 h-4 w-4" /> {fee.is_active ? 'Deactivate' : 'Activate'}
                                                     </DropdownMenuItem>
-                                                    <DropdownMenuItem onClick={() => handleDeleteFee(fee.id)} className="text-destructive">
+                                                      </>
+                                                    )}
+                                                    {canDeleteFee && (
+                                                      <DropdownMenuItem onClick={() => handleDeleteFee(fee.id)} className="text-destructive">
                                                         <Trash2 className="mr-2 h-4 w-4" /> Delete
                                                     </DropdownMenuItem>
+                                                    )}
                                                 </DropdownMenuContent>
                                             </DropdownMenu>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

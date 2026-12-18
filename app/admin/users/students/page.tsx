@@ -26,6 +26,7 @@ import { Search, Filter, MoreVertical, Edit, Trash2, UserPlus, Eye, CheckCircle,
 import { useAuth } from '@/lib/auth-context';
 import { getStudents, resetStudentPassword } from '@/lib/api-client';
 import { registrationsApi } from '@/lib/api';
+import { TablePagination, usePagination } from '@/components/shared/table-pagination';
 import { useToast } from '@/components/ui/use-toast';
 import Swal from 'sweetalert2';
 
@@ -92,10 +93,11 @@ export default function AdminStudentsPage() {
     if (result.isConfirmed) {
       const student = students.find((s) => s.id === id);
       if (student?.registrationId) {
-        try {
-          await registrationsApi.delete(student.registrationId);
-        } catch (error) {
-          console.error('Failed to delete the registration', error);
+        // The server refuses to delete students with completed payments or exam results.
+        const response: any = await registrationsApi.delete(student.registrationId);
+        if (response?.error) {
+          Swal.fire('Cannot delete', response.error, 'error');
+          return;
         }
       }
       setStudents((prev) => prev.filter((s) => s.id !== id));
@@ -150,6 +152,8 @@ export default function AdminStudentsPage() {
     
     return matchesSearch && matchesDepartment && matchesProgram && matchesYear;
   });
+
+  const pagination = usePagination(filteredStudents, [searchTerm, departmentFilter, programFilter, yearFilter]);
 
   // Extract unique values for filters
   const departments = ['All', ...Array.from(new Set(students.map(s => s.department).filter(Boolean)))];
@@ -238,7 +242,7 @@ export default function AdminStudentsPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredStudents.map((student) => (
+                pagination.pageItems.map((student) => (
                   <TableRow key={student.id}>
                     <TableCell className="font-medium">{student.registrationNumber}</TableCell>
                     <TableCell>{student.firstName} {student.lastName}</TableCell>
@@ -294,6 +298,15 @@ export default function AdminStudentsPage() {
               )}
             </TableBody>
           </Table>
+          <TablePagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            totalPages={pagination.totalPages}
+            start={pagination.start}
+            total={pagination.total}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+          />
         </CardContent>
       </Card>
     </div>

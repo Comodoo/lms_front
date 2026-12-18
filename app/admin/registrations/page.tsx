@@ -1,5 +1,6 @@
 'use client';
 
+import { TablePagination, usePagination } from '@/components/shared/table-pagination';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -54,7 +55,7 @@ import {
 } from '@/lib/registration-status';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Download, Eye, Filter, Pencil, PlusCircle, Search, Trash2, Upload, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Eye, Filter, Pencil, PlusCircle, Search, Trash2, Upload, XCircle } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
@@ -115,8 +116,6 @@ function RegistrationsContent() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get('status') || 'all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
 
   const [confirm, setConfirm] = useState<{ action: BulkAction; ids: string[] } | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
@@ -165,28 +164,8 @@ function RegistrationsContent() {
     });
   }, [registrations, searchTerm, statusFilter]);
 
-  // Pagination ---------------------------------------------------------------
-  const totalPages = Math.max(1, Math.ceil(filteredRegistrations.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-  const pageStart = (currentPage - 1) * pageSize;
-  const pageRows = filteredRegistrations.slice(pageStart, pageStart + pageSize);
-
-  // A new search, filter or page size starts again from page 1.
-  useEffect(() => {
-    setPage(1);
-  }, [searchTerm, statusFilter, pageSize]);
-
-  const pageNumbers = useMemo(() => {
-    // 1 … 4 5 [6] 7 8 … 20
-    const pages = new Set([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
-    const sorted = [...pages].filter((n) => n >= 1 && n <= totalPages).sort((a, b) => a - b);
-    const out: (number | 'gap')[] = [];
-    sorted.forEach((n, i) => {
-      if (i > 0 && n - sorted[i - 1] > 1) out.push('gap');
-      out.push(n);
-    });
-    return out;
-  }, [currentPage, totalPages]);
+  const pagination = usePagination(filteredRegistrations, [searchTerm, statusFilter]);
+  const pageRows = pagination.pageItems;
 
   const count = (status: string) => registrations.filter((r) => r.status === status).length;
 
@@ -592,58 +571,15 @@ function RegistrationsContent() {
               )}
             </TableBody>
           </Table>
-          {filteredRegistrations.length > 0 && (
-            <div className="flex flex-col gap-3 border-t px-4 py-3 md:flex-row md:items-center md:justify-between">
-              <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                <span>
-                  Showing {pageStart + 1}–{Math.min(pageStart + pageSize, filteredRegistrations.length)} of {filteredRegistrations.length}
-                </span>
-                <div className="flex items-center gap-2">
-                  <span>Rows per page</span>
-                  <Select value={String(pageSize)} onValueChange={(v) => setPageSize(Number(v))}>
-                    <SelectTrigger className="h-8 w-[72px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[10, 25, 50, 100].map((n) => (
-                        <SelectItem key={n} value={String(n)}>
-                          {n}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="flex items-center gap-1">
-                <Button variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>
-                  <ChevronLeft className="h-4 w-4" />
-                  Previous
-                </Button>
-                {pageNumbers.map((n, i) =>
-                  n === 'gap' ? (
-                    <span key={`gap-${i}`} className="px-1 text-muted-foreground">
-                      …
-                    </span>
-                  ) : (
-                    <Button
-                      key={n}
-                      size="sm"
-                      variant={n === currentPage ? 'default' : 'outline'}
-                      className="min-w-8"
-                      onClick={() => setPage(n)}
-                      aria-current={n === currentPage ? 'page' : undefined}
-                    >
-                      {n}
-                    </Button>
-                  )
-                )}
-                <Button variant="outline" size="sm" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}>
-                  Next
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          )}
+          <TablePagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            totalPages={pagination.totalPages}
+            start={pagination.start}
+            total={pagination.total}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+          />
         </CardContent>
       </Card>
 

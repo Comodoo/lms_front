@@ -57,8 +57,6 @@ export interface AuthContextType extends AuthState {
   login: (email: string, password: string) => Promise<{ success: boolean; message: string; requiresTwoFactor?: boolean; userRole?: string; mustChangePassword?: boolean }>;
   signup: (data: SignupData) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
-  resetPassword: (email: string) => Promise<{ success: boolean; message: string }>;
-  confirmResetPassword: (email: string, code: string, newPassword: string) => Promise<{ success: boolean; message: string }>;
   verifyEmail: (code: string) => Promise<{ success: boolean; message: string }>;
   resendVerification: () => Promise<{ success: boolean; message: string }>;
   updateProfile: (data: Partial<AuthUser>) => void;
@@ -347,50 +345,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.location.href = '/login';
   }, []);
 
-  const resetPassword = useCallback(async (email: string): Promise<{ success: boolean; message: string }> => {
-    await new Promise(resolve => setTimeout(resolve, 800));
-
-    const user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
-    
-    if (!user) {
-      // Don't reveal if email exists
-      return { success: true, message: 'If an account exists with this email, you will receive a password reset link.' };
-    }
-
-    const resetCode = Math.random().toString(36).substring(2, 8).toUpperCase();
-    const resetCodeExpiry = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
-
-    setUsers(prev => prev.map(u => 
-      u.id === user.id ? { ...u, resetCode, resetCodeExpiry } : u
-    ));
-
-    return { success: true, message: `Password reset code sent to ${email}. Code: ${resetCode} (shown for demo)` };
-  }, [users]);
-
-  const confirmResetPassword = useCallback(async (email: string, code: string, newPassword: string): Promise<{ success: boolean; message: string }> => {
-    await new Promise(resolve => setTimeout(resolve, 800));
-
-    const user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
-
-    if (!user || user.resetCode !== code) {
-      return { success: false, message: 'Invalid or expired reset code' };
-    }
-
-    if (user.resetCodeExpiry && new Date() > new Date(user.resetCodeExpiry)) {
-      return { success: false, message: 'Reset code has expired. Please request a new one.' };
-    }
-
-    if (newPassword.length < 8) {
-      return { success: false, message: 'Password must be at least 8 characters' };
-    }
-
-    setUsers(prev => prev.map(u => 
-      u.id === user.id ? { ...u, password: newPassword, resetCode: undefined, resetCodeExpiry: undefined } : u
-    ));
-
-    return { success: true, message: 'Password reset successful. You can now login with your new password.' };
-  }, [users]);
-
   const verifyEmail = useCallback(async (code: string): Promise<{ success: boolean; message: string }> => {
     await new Promise(resolve => setTimeout(resolve, 500));
 
@@ -649,8 +603,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         signup,
         logout,
-        resetPassword,
-        confirmResetPassword,
         verifyEmail,
         resendVerification,
         updateProfile,

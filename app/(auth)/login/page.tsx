@@ -255,9 +255,7 @@ export default function LoginPage() {
                   <Field>
                     <div className="flex items-center justify-between">
                       <FieldLabel>Password</FieldLabel>
-                      <Link href="/forgot-password" className="text-sm text-primary hover:underline">
-                        Forgot password?
-                      </Link>
+                      <span className="text-xs text-muted-foreground">Forgot it? Ask the administration to reset it.</span>
                     </div>
                     <div className="relative">
                       <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />

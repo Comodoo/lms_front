@@ -204,12 +204,18 @@ export function RegistrationProvider({ children }: { children: React.ReactNode }
   };
 
   const updateRegistration = async (id: string, data: Partial<StudentRegistration>): Promise<void> => {
-    // Note: Backend might need a specific update endpoint
-    console.warn('Update registration API not fully implemented in backend yet');
+    const body: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (value === undefined || key === 'status') continue;
+      body[key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)] = value === '' ? null : value;
+    }
+    await apiClient.updateRegistrationFields(id, body);
+    await loadRegistrations();
   };
 
   const deleteRegistration = async (id: string): Promise<void> => {
-    // Note: Backend might need a specific delete endpoint
+    await apiClient.deleteRegistrationById(id);
+    await loadRegistrations();
   };
 
   const approveRegistration = async (id: string): Promise<void> => {

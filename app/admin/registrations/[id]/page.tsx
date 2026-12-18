@@ -22,21 +22,21 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useRegistration } from '@/lib/registration-context';
+import { isDeletable, isReviewable, STATUS_BADGE, STATUS_HELP, statusLabel } from '@/lib/registration-status';
 import { ArrowLeft, CheckCircle2, XCircle, FileText, Download, Trash2, Save } from 'lucide-react';
 import type { StudentRegistration, RegistrationStatus } from '@/lib/college-types';
 
 const editSchema = z.object({
-  firstName: z.string().min(2),
-  lastName: z.string().min(2),
-  phone: z.string().min(10),
-  email: z.string().email(),
-  address: z.string().min(5),
-  city: z.string().min(2),
-  country: z.string().min(2),
-  guardianName: z.string().min(2),
-  guardianPhone: z.string().min(10),
-  guardianEmail: z.string().email(),
-  status: z.enum(['pending', 'under_review', 'approved', 'rejected', 'payment_pending', 'payment_completed', 'registered']),
+  firstName: z.string(),
+  lastName: z.string(),
+  phone: z.string(),
+  email: z.string().email().or(z.literal('')),
+  address: z.string(),
+  city: z.string(),
+  country: z.string(),
+  guardianName: z.string(),
+  guardianPhone: z.string(),
+  guardianEmail: z.string().email().or(z.literal('')),
 });
 
 type EditFormValues = z.infer<typeof editSchema>;
@@ -52,6 +52,7 @@ export default function RegistrationDetailPage() {
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
+  const [actionError, setActionError] = useState('');
 
   const form = useForm<EditFormValues>({
     resolver: zodResolver(editSchema),
@@ -67,17 +68,16 @@ export default function RegistrationDetailPage() {
     if (data) {
       setRegistration(data);
       form.reset({
-        firstName: data.firstName,
-        lastName: data.lastName,
-        phone: data.phone,
-        email: data.email,
-        address: data.address,
-        city: data.city,
-        country: data.country,
-        guardianName: data.guardianName,
-        guardianPhone: data.guardianPhone,
-        guardianEmail: data.guardianEmail,
-        status: data.status,
+        firstName: data.firstName ?? '',
+        lastName: data.lastName ?? '',
+        phone: data.phone ?? '',
+        email: data.email ?? '',
+        address: data.address ?? '',
+        city: data.city ?? '',
+        country: data.country ?? '',
+        guardianName: data.guardianName ?? '',
+        guardianPhone: data.guardianPhone ?? '',
+        guardianEmail: data.guardianEmail ?? '',
       });
     }
     setLoading(false);
@@ -85,46 +85,55 @@ export default function RegistrationDetailPage() {
 
   const onSubmit = async (data: EditFormValues) => {
     setLoading(true);
-    await updateRegistration(params.id as string, data);
-    await loadRegistration();
-    setIsEditing(false);
-    setLoading(false);
+    setActionError('');
+    try {
+      await updateRegistration(params.id as string, data);
+      await loadRegistration();
+      setIsEditing(false);
+    } catch (e: any) {
+      setActionError(e?.message || 'Could not save changes');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleApprove = async () => {
-    await approveRegistration(params.id as string);
-    await loadRegistration();
+    setActionError('');
+    try {
+      await approveRegistration(params.id as string);
+      await loadRegistration();
+    } catch (e: any) {
+      setActionError(e?.message || 'Could not approve this registration');
+    }
   };
 
   const handleReject = async () => {
-    await rejectRegistration(params.id as string, rejectionReason);
-    setRejectDialogOpen(false);
-    setRejectionReason('');
-    await loadRegistration();
+    setActionError('');
+    try {
+      await rejectRegistration(params.id as string, rejectionReason);
+      setRejectDialogOpen(false);
+      setRejectionReason('');
+      await loadRegistration();
+    } catch (e: any) {
+      setRejectDialogOpen(false);
+      setActionError(e?.message || 'Could not reject this registration');
+    }
   };
 
   const handleDelete = async () => {
-    await deleteRegistration(params.id as string);
-    router.push('/admin/registrations');
+    setActionError('');
+    try {
+      await deleteRegistration(params.id as string);
+      router.push('/admin/registrations');
+    } catch (e: any) {
+      setDeleteDialogOpen(false);
+      setActionError(e?.message || 'Could not delete this registration');
+    }
   };
 
-  const getStatusBadge = (status: RegistrationStatus) => {
-    const variants: Record<RegistrationStatus, any> = {
-      pending: 'secondary',
-      under_review: 'default',
-      approved: 'default',
-      rejected: 'destructive',
-      payment_pending: 'outline',
-      payment_completed: 'default',
-      registered: 'default',
-    };
-
-    return (
-      <Badge variant={variants[status]} className="capitalize">
-        {status.replace('_', ' ')}
-      </Badge>
-    );
-  };
+  const getStatusBadge = (status: RegistrationStatus) => (
+    <Badge variant={STATUS_BADGE[status] ?? 'secondary'}>{statusLabel(status)}</Badge>
+  );
 
   if (loading && !registration) {
     return (
@@ -172,7 +181,7 @@ export default function RegistrationDetailPage() {
               <Button variant="outline" onClick={() => setIsEditing(true)}>
                 Edit
               </Button>
-              {(registration.status === 'pending' || registration.status === 'under_review') && (
+              {isReviewable(registration.status) && (
                 <>
                   <Button
                     onClick={handleApprove}
@@ -190,17 +199,23 @@ export default function RegistrationDetailPage() {
                   </Button>
                 </>
               )}
-              <Button
-                variant="destructive"
-                onClick={() => setDeleteDialogOpen(true)}
-              >
-                <Trash2 className="w-4 h-4 mr-2" />
-                Delete
-              </Button>
+              {isDeletable(registration.status) && (
+                <Button
+                  variant="destructive"
+                  onClick={() => setDeleteDialogOpen(true)}
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Delete
+                </Button>
+              )}
             </>
           )}
         </div>
       </div>
+
+      {actionError && (
+        <div className="mb-6 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main Content */}
@@ -495,36 +510,6 @@ export default function RegistrationDetailPage() {
               <CardTitle>Application Status</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {isEditing ? (
-                <Form {...form}>
-                  <FormField
-                    control={form.control}
-                    name="status"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Status</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value}>
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            <SelectItem value="pending">Pending</SelectItem>
-                            <SelectItem value="under_review">Under Review</SelectItem>
-                            <SelectItem value="approved">Approved</SelectItem>
-                            <SelectItem value="rejected">Rejected</SelectItem>
-                            <SelectItem value="payment_pending">Payment Pending</SelectItem>
-                            <SelectItem value="payment_completed">Payment Completed</SelectItem>
-                            <SelectItem value="registered">Registered</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </Form>
-              ) : (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">Status</span>
@@ -536,13 +521,13 @@ export default function RegistrationDetailPage() {
                       <span className="font-medium">{registration.registrationNumber}</span>
                     </div>
                   )}
+                  <p className="text-xs text-muted-foreground">{STATUS_HELP[registration.status]}</p>
                 </div>
-              )}
-              
+
               <div className="pt-4 border-t space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-muted-foreground">Submitted</span>
-                  <span className="text-sm">{new Date(registration.submittedAt).toLocaleDateString()}</span>
+                  <span className="text-sm">{registration.submittedAt ? new Date(registration.submittedAt).toLocaleDateString() : '—'}</span>
                 </div>
                 {registration.approvedAt && (
                   <div className="flex items-center justify-between">
@@ -596,23 +581,23 @@ export default function RegistrationDetailPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-muted-foreground">Amount</span>
                   <span className="font-bold">
-                    {(registration as any).payment || (registration as any).payments?.[0].currency} {(registration as any).payment || (registration as any).payments?.[0].amount.toLocaleString()}
+                    {(registration as any).payment || (registration as any).payments?.[0]?.currency} {(registration as any).payment || (registration as any).payments?.[0]?.amount.toLocaleString()}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-muted-foreground">Method</span>
-                  <span className="font-medium capitalize">{(registration as any).payment || (registration as any).payments?.[0].method.replace('_', ' ')}</span>
+                  <span className="font-medium capitalize">{(registration as any).payment || (registration as any).payments?.[0]?.method.replace('_', ' ')}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-muted-foreground">Status</span>
-                  <Badge variant={(registration as any).payment || (registration as any).payments?.[0].status === 'completed' ? 'default' : 'secondary'}>
-                    {(registration as any).payment || (registration as any).payments?.[0].status}
+                  <Badge variant={(registration as any).payment || (registration as any).payments?.[0]?.status === 'completed' ? 'default' : 'secondary'}>
+                    {(registration as any).payment || (registration as any).payments?.[0]?.status}
                   </Badge>
                 </div>
-                {(registration as any).payment || (registration as any).payments?.[0].transactionId && (
+                {(registration as any).payment || (registration as any).payments?.[0]?.transactionId && (
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">Transaction ID</span>
-                    <span className="font-medium">{(registration as any).payment || (registration as any).payments?.[0].transactionId}</span>
+                    <span className="font-medium">{(registration as any).payment || (registration as any).payments?.[0]?.transactionId}</span>
                   </div>
                 )}
               </CardContent>

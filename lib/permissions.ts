@@ -310,6 +310,7 @@ export const ADMIN_ROUTE_PERMISSIONS: { prefix: string; module: PermissionModule
   { prefix: '/admin/programs', module: 'programs', action: 'view' },
   { prefix: '/admin/courses', module: 'courses', action: 'view' },
   { prefix: '/admin/registrations/new', module: 'registrations', action: 'create' },
+  { prefix: '/admin/registrations/import', module: 'registrations', action: 'create' },
   { prefix: '/admin/registrations', module: 'registrations', action: 'view' },
   { prefix: '/admin/results', module: 'results', action: 'view' },
   { prefix: '/admin/payments', module: 'fees', action: 'view' },

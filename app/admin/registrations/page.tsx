@@ -1,8 +1,10 @@
 'use client';
 
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -11,6 +13,14 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -29,133 +39,231 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import type { StudentRegistration } from '@/lib/college-types';
-import { RegistrationStatus } from '@/lib/college-types';
-import { useRegistration } from '@/lib/registration-context';
-import { CheckCircle2, Download, Eye, Filter, PlusCircle, Search, Trash2, XCircle } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { apiClient, type BulkActionResult } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
-import * as XLSX from 'xlsx';
+import type { StudentRegistration } from '@/lib/college-types';
+import {
+    isDeletable,
+    isReviewable,
+    missingRequired,
+    REGISTRATION_STATUSES,
+    STATUS_BADGE,
+    STATUS_HELP,
+    STATUS_LABEL,
+    statusLabel,
+} from '@/lib/registration-status';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { AlertTriangle, CheckCircle2, Download, Eye, Filter, Pencil, PlusCircle, Search, Trash2, Upload, XCircle } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
+
+type BulkAction = 'approve' | 'reject' | 'delete';
+
+const EDIT_FIELDS: { key: string; label: string; type?: string }[] = [
+  { key: 'firstName', label: 'First name' },
+  { key: 'lastName', label: 'Last name' },
+  { key: 'email', label: 'Email', type: 'email' },
+  { key: 'phone', label: 'Phone' },
+  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
+  { key: 'nationalId', label: 'National ID' },
+  { key: 'address', label: 'Address' },
+  { key: 'city', label: 'City' },
+  { key: 'country', label: 'Country' },
+  { key: 'intake', label: 'Intake' },
+  { key: 'guardianName', label: 'Guardian name' },
+  { key: 'guardianPhone', label: 'Guardian phone' },
+  { key: 'guardianEmail', label: 'Guardian email', type: 'email' },
+  { key: 'guardianRelationship', label: 'Guardian relationship' },
+  { key: 'guardianAddress', label: 'Guardian address' },
+];
+
+const NONE = '__none__';
+
+const CONFIRM_COPY: Record<BulkAction, { title: string; body: string; button: string; destructive: boolean }> = {
+  approve: {
+    title: 'Approve & register',
+    body: "This creates each student's login, issues a registration number and generates their first-semester bills.",
+    button: 'Register',
+    destructive: false,
+  },
+  reject: { title: 'Reject registrations', body: 'Give the reason. It is kept on each record.', button: 'Reject', destructive: true },
+  delete: { title: 'Delete registrations', body: 'This permanently removes them and cannot be undone.', button: 'Delete', destructive: true },
+};
 
 export default function RegistrationsPage() {
+  return (
+    <Suspense fallback={null}>
+      <RegistrationsContent />
+    </Suspense>
+  );
+}
+
+function RegistrationsContent() {
   const router = useRouter();
-  const { registrations, getRegistrations, approveRegistration, rejectRegistration, deleteRegistration, loading } = useRegistration();
-  const { isAuthenticated, isLoading } = useAuth();
-  
-  const [filteredRegistrations, setFilteredRegistrations] = useState<StudentRegistration[]>([]);
+  const searchParams = useSearchParams();
+  const { isAuthenticated, isLoading, can } = useAuth();
+
+  const [registrations, setRegistrations] = useState<StudentRegistration[]>([]);
+  const [programs, setPrograms] = useState<{ id: string; name: string; code?: string }[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [selectedRegistration, setSelectedRegistration] = useState<StudentRegistration | null>(null);
-  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>(searchParams.get('status') || 'all');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  const [confirm, setConfirm] = useState<{ action: BulkAction; ids: string[] } | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [outcome, setOutcome] = useState<{ action: BulkAction; results: BulkActionResult[] } | null>(null);
 
-  useEffect(() => {
-    if (isAuthenticated) {
-      loadRegistrations();
+  const [editing, setEditing] = useState<StudentRegistration | null>(null);
+  const [editValues, setEditValues] = useState<Record<string, string>>({});
+  const [editProgram, setEditProgram] = useState(NONE);
+  const [editError, setEditError] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data: any = await apiClient.getRegistrations(undefined, { includeDrafts: true });
+      setRegistrations(data);
+      setSelected(new Set());
+    } catch (e: any) {
+      setError(e?.message || 'Failed to load registrations');
+    } finally {
+      setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, []);
 
   useEffect(() => {
-    filterRegistrations();
+    if (!isAuthenticated) return;
+    load();
+    apiClient
+      .getPrograms()
+      .then((data: any) =>
+        setPrograms((Array.isArray(data) ? data : data?.data ?? []).map((p: any) => ({ id: String(p.id), name: p.name, code: p.code })))
+      )
+      .catch(() => setPrograms([]));
+  }, [isAuthenticated, load]);
+
+  const filteredRegistrations = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    return registrations.filter((r) => {
+      if (statusFilter !== 'all' && r.status !== statusFilter) return false;
+      if (!term) return true;
+      return [r.firstName, r.lastName, r.email, r.nationalId, r.registrationNumber].some((v) =>
+        (v ?? '').toString().toLowerCase().includes(term)
+      );
+    });
   }, [registrations, searchTerm, statusFilter]);
 
-  const loadRegistrations = async () => {
-    await getRegistrations();
-  };
+  const count = (status: string) => registrations.filter((r) => r.status === status).length;
 
-  const filterRegistrations = () => {
-    let filtered = registrations;
+  // Selection --------------------------------------------------------------
+  const visibleIds = filteredRegistrations.map((r) => String(r.id));
+  const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(visibleIds));
+  const toggleOne = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
-    if (searchTerm) {
-      filtered = filtered.filter(
-        (r) =>
-          r.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          r.lastName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          r.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          r.nationalId.includes(searchTerm)
+  const selectedRows = registrations.filter((r) => selected.has(String(r.id)));
+  const selectedReviewable = selectedRows.filter((r) => isReviewable(r.status));
+  const selectedDeletable = selectedRows.filter((r) => isDeletable(r.status));
+
+  // Actions ----------------------------------------------------------------
+  const runAction = async () => {
+    if (!confirm) return;
+    setWorking(true);
+    try {
+      const res = await apiClient.bulkRegistrationAction(
+        confirm.action,
+        confirm.ids,
+        confirm.action === 'reject' ? rejectionReason : undefined
       );
-    }
-
-    if (statusFilter !== 'all') {
-      filtered = filtered.filter((r) => r.status === statusFilter);
-    }
-
-    setFilteredRegistrations(filtered);
-  };
-
-  const handleApprove = async (id: string) => {
-    await approveRegistration(id);
-    loadRegistrations();
-  };
-
-  const handleReject = async () => {
-    if (selectedRegistration && rejectionReason) {
-      await rejectRegistration(selectedRegistration.id, rejectionReason);
-      setRejectDialogOpen(false);
+      setOutcome({ action: confirm.action, results: res.results });
+      setConfirm(null);
       setRejectionReason('');
-      setSelectedRegistration(null);
-      loadRegistrations();
+      await load();
+    } catch (e: any) {
+      setError(e?.message || 'The action failed');
+      setConfirm(null);
+    } finally {
+      setWorking(false);
     }
   };
 
-  const handleDelete = async () => {
-    if (selectedRegistration) {
-      await deleteRegistration(selectedRegistration.id);
-      setDeleteDialogOpen(false);
-      setSelectedRegistration(null);
-      loadRegistrations();
+  const openEdit = (r: StudentRegistration) => {
+    const values: Record<string, string> = {};
+    for (const f of EDIT_FIELDS) {
+      const raw = (r as any)[f.key];
+      values[f.key] = raw ? String(raw).slice(0, f.type === 'date' ? 10 : undefined) : '';
+    }
+    setEditValues(values);
+    setEditProgram(r.programId ? String(r.programId) : NONE);
+    setEditError('');
+    setEditing(r);
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    setEditSaving(true);
+    setEditError('');
+    try {
+      const body: Record<string, unknown> = {};
+      for (const f of EDIT_FIELDS) {
+        body[f.key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)] = editValues[f.key]?.trim() || null;
+      }
+      body.program_id = editProgram === NONE ? null : Number(editProgram);
+      await apiClient.updateRegistrationFields(editing.id, body);
+      setEditing(null);
+      await load();
+    } catch (e: any) {
+      const first = e?.errors ? Object.values(e.errors as Record<string, string[]>)[0]?.[0] : null;
+      setEditError(first || e?.message || 'Could not save changes');
+    } finally {
+      setEditSaving(false);
     }
   };
 
+  // Export -------------------------------------------------------------------
   const getExportData = () => {
     return filteredRegistrations.map((r) => ({
       'Registration ID': r.id,
-      'First Name': r.firstName,
-      'Last Name': r.lastName,
-      'Email': r.email,
-      'Phone': r.phone,
-      'National ID': r.nationalId,
-      'Program': r.programName,
-      'Intake': r.intake,
-      'Status': r.status,
-      'Submitted At': new Date(r.submittedAt).toLocaleString(),
+      'Registration No.': r.registrationNumber ?? '',
+      'First Name': r.firstName ?? '',
+      'Last Name': r.lastName ?? '',
+      'Email': r.email ?? '',
+      'Phone': r.phone ?? '',
+      'National ID': r.nationalId ?? '',
+      'Program': r.programName ?? '',
+      'Intake': r.intake ?? '',
+      'Status': statusLabel(r.status),
+      'Submitted At': r.submittedAt ? new Date(r.submittedAt).toLocaleString() : '',
     }));
   };
 
   const handleExportExcel = () => {
-    const data = getExportData();
-    const ws = XLSX.utils.json_to_sheet(data);
-    const colWidths = [
-      { wch: 20 }, { wch: 15 }, { wch: 15 }, { wch: 25 }, 
-      { wch: 15 }, { wch: 15 }, { wch: 30 }, { wch: 15 }, 
-      { wch: 15 }, { wch: 25 }
-    ];
-    ws['!cols'] = colWidths;
+    const ws = XLSX.utils.json_to_sheet(getExportData());
+    ws['!cols'] = Array(11).fill({ wch: 20 });
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Registrations');
     XLSX.writeFile(wb, `Student_Registrations_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
   const handleExportCSV = () => {
-    const data = getExportData();
-    const ws = XLSX.utils.json_to_sheet(data);
-    const csv = XLSX.utils.sheet_to_csv(ws);
+    const csv = XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(getExportData()));
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
+    link.setAttribute('href', URL.createObjectURL(blob));
     link.setAttribute('download', `Student_Registrations_${new Date().toISOString().split('T')[0]}.csv`);
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
@@ -165,54 +273,25 @@ export default function RegistrationsPage() {
 
   const handleExportPDF = () => {
     const doc = new jsPDF('landscape');
-    
     doc.text('Student Registrations Report', 14, 15);
     doc.setFontSize(10);
     doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 14, 22);
 
     const data = getExportData();
-    const headers = Object.keys(data[0] || {});
-    const rows = data.map(obj => Object.values(obj).map(val => String(val)));
-
     autoTable(doc, {
       startY: 30,
-      head: [headers],
-      body: rows,
+      head: [Object.keys(data[0] || {})],
+      body: data.map((obj) => Object.values(obj).map((val) => String(val))),
       theme: 'grid',
       styles: { fontSize: 8 },
-      headStyles: { fillColor: [13, 115, 119] }
+      headStyles: { fillColor: [13, 115, 119] },
     });
-
     doc.save(`Student_Registrations_${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
-  const getStatusBadge = (status: RegistrationStatus) => {
-    const variants: Record<RegistrationStatus, any> = {
-      pending: 'secondary',
-      under_review: 'default',
-      approved: 'default',
-      rejected: 'destructive',
-      payment_pending: 'outline',
-      payment_completed: 'default',
-      registered: 'default',
-    };
-
-    const labels: Record<RegistrationStatus, string> = {
-      pending: 'Pending',
-      under_review: 'Under Review',
-      approved: 'Approved',
-      rejected: 'Rejected',
-      payment_pending: 'Payment Pending',
-      payment_completed: 'Payment Completed',
-      registered: 'Registered',
-    };
-
-    return (
-      <Badge variant={variants[status]} className="capitalize">
-        {labels[status]}
-      </Badge>
-    );
-  };
+  const getStatusBadge = (status: string) => (
+    <Badge variant={STATUS_BADGE[status as keyof typeof STATUS_BADGE] ?? 'secondary'}>{statusLabel(status)}</Badge>
+  );
 
   if (isLoading) {
     return (
@@ -235,59 +314,49 @@ export default function RegistrationsPage() {
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-3xl font-bold mb-2">Student Registrations</h1>
-          <p className="text-muted-foreground">Manage student registration applications</p>
+          <p className="text-muted-foreground">Review applications, import students in bulk and register them</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => router.push('/admin')}>
             Back
           </Button>
-          <Button onClick={() => router.push('/admin/registrations/new')}>
-            <PlusCircle className="mr-2 h-4 w-4" />
-            New Registration
-          </Button>
+          {can('registrations', 'create') && (
+            <>
+              <Button variant="outline" onClick={() => router.push('/admin/registrations/import')}>
+                <Upload className="mr-2 h-4 w-4" />
+                Bulk Import
+              </Button>
+              <Button onClick={() => router.push('/admin/registrations/new')}>
+                <PlusCircle className="mr-2 h-4 w-4" />
+                New Registration
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{registrations.length}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Pending</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {registrations.filter((r) => r.status === 'pending').length}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Approved</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-600">
-              {registrations.filter((r) => r.status === 'approved' || r.status === 'registered').length}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Rejected</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-red-600">
-              {registrations.filter((r) => r.status === 'rejected').length}
-            </div>
-          </CardContent>
-        </Card>
+      {error && (
+        <Alert variant="destructive" className="mb-6">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>Something went wrong</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* One card per status; click to filter */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+        <StatCard label="Total" value={registrations.length} active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
+        {REGISTRATION_STATUSES.map((s) => (
+          <StatCard
+            key={s}
+            label={STATUS_LABEL[s]}
+            hint={STATUS_HELP[s]}
+            value={count(s)}
+            active={statusFilter === s}
+            onClick={() => setStatusFilter(s)}
+            tone={s === 'approved' ? 'text-green-600' : s === 'rejected' ? 'text-red-600' : undefined}
+          />
+        ))}
       </div>
 
       {/* Filters */}
@@ -297,7 +366,7 @@ export default function RegistrationsPage() {
             <div className="flex-1 relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                placeholder="Search by name, email, or national ID..."
+                placeholder="Search by name, email, national ID or registration number..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="pl-10"
@@ -311,13 +380,11 @@ export default function RegistrationsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="under_review">Under Review</SelectItem>
-                  <SelectItem value="approved">Approved</SelectItem>
-                  <SelectItem value="rejected">Rejected</SelectItem>
-                  <SelectItem value="payment_pending">Payment Pending</SelectItem>
-                  <SelectItem value="payment_completed">Payment Completed</SelectItem>
-                  <SelectItem value="registered">Registered</SelectItem>
+                  {REGISTRATION_STATUSES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {STATUS_LABEL[s]}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -331,20 +398,58 @@ export default function RegistrationsPage() {
               <DropdownMenuContent align="end">
                 <DropdownMenuLabel>Choose Format</DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={handleExportExcel}>
-                  Export as Excel (.xlsx)
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={handleExportCSV}>
-                  Export as CSV
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={handleExportPDF}>
-                  Export as PDF
-                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleExportExcel}>Export as Excel (.xlsx)</DropdownMenuItem>
+                <DropdownMenuItem onClick={handleExportCSV}>Export as CSV</DropdownMenuItem>
+                <DropdownMenuItem onClick={handleExportPDF}>Export as PDF</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </CardContent>
       </Card>
+
+      {/* Bulk action bar */}
+      {selected.size > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-md border bg-muted/50 px-4 py-3">
+          <span className="text-sm font-medium">{selected.size} selected</span>
+          {can('registrations', 'approve') && (
+            <Button
+              size="sm"
+              className="bg-green-600 hover:bg-green-700"
+              disabled={selectedReviewable.length === 0}
+              onClick={() => setConfirm({ action: 'approve', ids: selectedReviewable.map((r) => String(r.id)) })}
+            >
+              <CheckCircle2 className="w-4 h-4 mr-2" />
+              Approve &amp; Register ({selectedReviewable.length})
+            </Button>
+          )}
+          {can('registrations', 'reject') && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={selectedReviewable.length === 0}
+              onClick={() => setConfirm({ action: 'reject', ids: selectedReviewable.map((r) => String(r.id)) })}
+            >
+              <XCircle className="w-4 h-4 mr-2" />
+              Reject ({selectedReviewable.length})
+            </Button>
+          )}
+          {can('registrations', 'delete') && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-red-600"
+              disabled={selectedDeletable.length === 0}
+              onClick={() => setConfirm({ action: 'delete', ids: selectedDeletable.map((r) => String(r.id)) })}
+            >
+              <Trash2 className="w-4 h-4 mr-2" />
+              Delete ({selectedDeletable.length})
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+            Clear
+          </Button>
+        </div>
+      )}
 
       {/* Registrations Table */}
       <Card>
@@ -352,12 +457,14 @@ export default function RegistrationsPage() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10">
+                  <Checkbox checked={allSelected} onCheckedChange={toggleAll} aria-label="Select all" />
+                </TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead>Program</TableHead>
-                <TableHead>Intake</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Submitted</TableHead>
+                <TableHead>Reg. No.</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -365,126 +472,254 @@ export default function RegistrationsPage() {
               {filteredRegistrations.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                    No registrations found
+                    {loading ? 'Loading...' : 'No registrations found'}
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredRegistrations.map((registration) => (
-                  <TableRow key={registration.id}>
-                    <TableCell className="font-medium">
-                      {registration.firstName} {registration.lastName}
-                    </TableCell>
-                    <TableCell>{registration.email}</TableCell>
-                    <TableCell>{registration.programName}</TableCell>
-                    <TableCell>{registration.intake}</TableCell>
-                    <TableCell>{getStatusBadge(registration.status)}</TableCell>
-                    <TableCell>
-                      {new Date(registration.submittedAt).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => router.push(`/admin/registrations/${registration.id}`)}
-                        >
-                          <Eye className="w-4 h-4" />
-                        </Button>
-                        {(registration.status === 'pending' || registration.status === 'under_review') && (
-                          <>
+                filteredRegistrations.map((registration) => {
+                  const id = String(registration.id);
+                  const missing = isReviewable(registration.status) ? missingRequired(registration) : [];
+                  const fullName = [registration.firstName, registration.lastName].filter(Boolean).join(' ');
+                  const dash = <span className="text-muted-foreground">—</span>;
+                  return (
+                    <TableRow key={id} data-state={selected.has(id) ? 'selected' : undefined}>
+                      <TableCell>
+                        <Checkbox checked={selected.has(id)} onCheckedChange={() => toggleOne(id)} aria-label="Select row" />
+                      </TableCell>
+                      <TableCell className="font-medium">
+                        {fullName || <span className="text-muted-foreground">No name</span>}
+                      </TableCell>
+                      <TableCell>{registration.email || dash}</TableCell>
+                      <TableCell>{registration.programName || dash}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-col items-start gap-1">
+                          {getStatusBadge(registration.status)}
+                          {missing.length > 0 && <span className="text-xs text-amber-600">Missing: {missing.join(', ')}</span>}
+                        </div>
+                      </TableCell>
+                      <TableCell>{registration.registrationNumber || dash}</TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button variant="ghost" size="sm" title="View" onClick={() => router.push(`/admin/registrations/${registration.id}`)}>
+                            <Eye className="w-4 h-4" />
+                          </Button>
+                          {can('registrations', 'update') && (
+                            <Button variant="ghost" size="sm" title="Edit" onClick={() => openEdit(registration)}>
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                          )}
+                          {isReviewable(registration.status) && can('registrations', 'approve') && (
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => handleApprove(registration.id)}
+                              title={missing.length ? `Cannot register yet. Missing: ${missing.join(', ')}` : 'Approve & register'}
+                              disabled={missing.length > 0}
+                              onClick={() => setConfirm({ action: 'approve', ids: [id] })}
                               className="text-green-600 hover:text-green-700"
                             >
                               <CheckCircle2 className="w-4 h-4" />
                             </Button>
+                          )}
+                          {isReviewable(registration.status) && can('registrations', 'reject') && (
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => {
-                                setSelectedRegistration(registration);
-                                setRejectDialogOpen(true);
-                              }}
+                              title="Reject"
+                              onClick={() => setConfirm({ action: 'reject', ids: [id] })}
                               className="text-red-600 hover:text-red-700"
                             >
                               <XCircle className="w-4 h-4" />
                             </Button>
-                          </>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setSelectedRegistration(registration);
-                            setDeleteDialogOpen(true);
-                          }}
-                          className="text-red-600 hover:text-red-700"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
+                          )}
+                          {isDeletable(registration.status) && can('registrations', 'delete') && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              title="Delete"
+                              onClick={() => setConfirm({ action: 'delete', ids: [id] })}
+                              className="text-red-600 hover:text-red-700"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               )}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
 
-      {/* Reject Dialog */}
-      <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
+      {/* Confirm dialog (approve / reject / delete, single or bulk) */}
+      <Dialog open={!!confirm} onOpenChange={(open) => !open && !working && setConfirm(null)}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Reject Registration</DialogTitle>
-            <DialogDescription>
-              Please provide a reason for rejecting this registration.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="reason">Rejection Reason</Label>
-              <Textarea
-                id="reason"
-                placeholder="Enter the reason for rejection..."
-                value={rejectionReason}
-                onChange={(e) => setRejectionReason(e.target.value)}
-                rows={4}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRejectDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={handleReject} disabled={!rejectionReason}>
-              Reject Registration
-            </Button>
-          </DialogFooter>
+          {confirm && (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {CONFIRM_COPY[confirm.action].title} ({confirm.ids.length})
+                </DialogTitle>
+                <DialogDescription>{CONFIRM_COPY[confirm.action].body}</DialogDescription>
+              </DialogHeader>
+              {confirm.action === 'reject' && (
+                <div className="space-y-2 py-2">
+                  <Label htmlFor="reason">Rejection reason</Label>
+                  <Textarea
+                    id="reason"
+                    placeholder="Enter the reason (at least 5 characters)..."
+                    value={rejectionReason}
+                    onChange={(e) => setRejectionReason(e.target.value)}
+                    rows={4}
+                  />
+                </div>
+              )}
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setConfirm(null)} disabled={working}>
+                  Cancel
+                </Button>
+                <Button
+                  variant={CONFIRM_COPY[confirm.action].destructive ? 'destructive' : 'default'}
+                  onClick={runAction}
+                  disabled={working || (confirm.action === 'reject' && rejectionReason.trim().length < 5)}
+                >
+                  {working ? 'Working...' : `${CONFIRM_COPY[confirm.action].button} ${confirm.ids.length}`}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 
-      {/* Delete Dialog */}
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent>
+      {/* Result dialog */}
+      <Dialog open={!!outcome} onOpenChange={(open) => !open && setOutcome(null)}>
+        <DialogContent className="max-w-2xl">
+          {outcome && (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {outcome.results.filter((r) => r.ok).length} of {outcome.results.length} completed
+                </DialogTitle>
+                <DialogDescription>
+                  {outcome.results.some((r) => !r.ok)
+                    ? 'Some could not be processed. Fix what is listed and try those again.'
+                    : 'All done.'}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="max-h-72 overflow-auto space-y-1 text-sm">
+                {outcome.results.map((r) => (
+                  <div key={r.id} className="flex items-start gap-2">
+                    {r.ok ? (
+                      <CheckCircle2 className="w-4 h-4 mt-0.5 text-green-600" />
+                    ) : (
+                      <XCircle className="w-4 h-4 mt-0.5 text-red-600" />
+                    )}
+                    <span>
+                      <strong>{r.name}</strong>
+                      {r.ok && r.registration_number && <span className="text-muted-foreground"> · {r.registration_number}</span>}
+                      {!r.ok && <span className="text-red-600"> — {r.message}</span>}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {outcome.action === 'approve' && outcome.results.some((r) => r.ok && r.login_created) && (
+                <Alert>
+                  <AlertTitle>New student logins were created</AlertTitle>
+                  <AlertDescription>
+                    Students sign in with their email and the default password, which is <strong>Zanmetro@27</strong>. Ask them to change it after their first login.
+                  </AlertDescription>
+                </Alert>
+              )}
+              <DialogFooter>
+                <Button onClick={() => setOutcome(null)}>Close</Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit dialog */}
+      <Dialog open={!!editing} onOpenChange={(open) => !open && !editSaving && setEditing(null)}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Delete Registration</DialogTitle>
+            <DialogTitle>Edit registration</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete this registration? This action cannot be undone.
+              Empty fields stay empty. Only first name, last name, email and program are needed to register.
             </DialogDescription>
           </DialogHeader>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-2">
+            {EDIT_FIELDS.map((f) => (
+              <div key={f.key} className="space-y-1">
+                <Label htmlFor={`edit-${f.key}`}>{f.label}</Label>
+                <Input
+                  id={`edit-${f.key}`}
+                  type={f.type ?? 'text'}
+                  value={editValues[f.key] ?? ''}
+                  onChange={(e) => setEditValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                />
+              </div>
+            ))}
+            <div className="space-y-1">
+              <Label>Program</Label>
+              <Select value={editProgram} onValueChange={setEditProgram}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select program" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Not set</SelectItem>
+                  {programs.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.code ? `${p.code} — ${p.name}` : p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          {editError && <p className="text-sm text-red-600">{editError}</p>}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setEditing(null)} disabled={editSaving}>
               Cancel
             </Button>
-            <Button variant="destructive" onClick={handleDelete}>
-              Delete
+            <Button onClick={saveEdit} disabled={editSaving}>
+              {editSaving ? 'Saving...' : 'Save changes'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  hint,
+  active,
+  onClick,
+  tone,
+}: {
+  label: string;
+  value: number;
+  hint?: string;
+  active: boolean;
+  onClick: () => void;
+  tone?: string;
+}) {
+  return (
+    <Card
+      title={hint}
+      onClick={onClick}
+      className={`cursor-pointer transition-colors hover:bg-muted/50 ${active ? 'ring-2 ring-primary' : ''}`}
+    >
+      <CardHeader className="pb-3">
+        <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className={`text-2xl font-bold ${tone ?? ''}`}>{value}</div>
+      </CardContent>
+    </Card>
   );
 }

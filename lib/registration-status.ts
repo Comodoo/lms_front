@@ -1,0 +1,64 @@
+import type { RegistrationStatus } from '@/lib/college-types';
+
+/**
+ * Single source of truth for how a registration status looks and behaves.
+ *
+ *   draft ──approve──▶ approved (Registered)
+ *   pending ─approve─▶ approved (Registered)
+ *   draft / pending ─reject─▶ rejected
+ *
+ * "approved" and "registered" are the same state: approving a registration IS
+ * registering the student (login created, registration number issued, bills
+ * generated), so the UI calls it "Registered".
+ */
+export const REGISTRATION_STATUSES: RegistrationStatus[] = ['draft', 'pending', 'approved', 'rejected'];
+
+export const STATUS_LABEL: Record<RegistrationStatus, string> = {
+  draft: 'Draft',
+  pending: 'Pending',
+  approved: 'Registered',
+  rejected: 'Rejected',
+};
+
+export const STATUS_HELP: Record<RegistrationStatus, string> = {
+  draft: 'Imported from a spreadsheet. Review, complete the missing details, then register.',
+  pending: 'Submitted by the student and waiting for review.',
+  approved: 'Registered. The student has a login, a registration number and their bills.',
+  rejected: 'Declined. The reason is kept on the record.',
+};
+
+export const STATUS_BADGE: Record<RegistrationStatus, 'default' | 'secondary' | 'destructive' | 'outline'> = {
+  draft: 'outline',
+  pending: 'secondary',
+  approved: 'default',
+  rejected: 'destructive',
+};
+
+export function statusLabel(status: string): string {
+  return STATUS_LABEL[status as RegistrationStatus] ?? status;
+}
+
+/** Can still be registered or rejected. */
+export function isReviewable(status: string): boolean {
+  return status === 'draft' || status === 'pending';
+}
+
+/** A registered student cannot be deleted; everything else can. */
+export function isDeletable(status: string): boolean {
+  return status !== 'approved';
+}
+
+/** What a registration needs before it can be registered. */
+export const REQUIRED_TO_REGISTER = [
+  { field: 'firstName', label: 'First name' },
+  { field: 'lastName', label: 'Last name' },
+  { field: 'email', label: 'Email' },
+  { field: 'programId', label: 'Program' },
+] as const;
+
+export function missingRequired(registration: Record<string, any>): string[] {
+  return REQUIRED_TO_REGISTER.filter(({ field }) => {
+    const v = registration[field];
+    return v === null || v === undefined || String(v).trim() === '';
+  }).map(({ label }) => label);
+}

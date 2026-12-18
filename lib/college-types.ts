@@ -23,7 +23,13 @@ export interface User {
 
 // ─── Student Registration Types ───────────────────────────────────────────────────
 
-export type RegistrationStatus = 'pending' | 'under_review' | 'approved' | 'rejected' | 'payment_pending' | 'payment_completed' | 'registered';
+/**
+ * draft    - imported in bulk, incomplete, awaiting admin review
+ * pending  - submitted by the student, awaiting review
+ * approved - registered: login exists, registration number issued, bills generated
+ * rejected - declined with a reason
+ */
+export type RegistrationStatus = 'draft' | 'pending' | 'approved' | 'rejected';
 export type PaymentStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'refunded';
 export type PaymentMethod = 'mpesa' | 'card' | 'bank_transfer' | 'cash';
 export type FeeType = 'registration_fee' | 'tuition_fee' | 'library_fee' | 'laboratory_fee' | 'examination_fee' | 'hostel_fee' | 'other';

@@ -311,8 +311,13 @@ async function fetchAllPages(endpoint: string, perPage = 200): Promise<any[]> {
   return out;
 }
 
-export async function getRegistrations(status?: string) {
-  const data: any = await fetchAllPages(status ? `/registrations?status=${status}` : '/registrations');
+export async function getRegistrations(status?: string, options?: { includeDrafts?: boolean }) {
+  const query = status
+    ? `/registrations?status=${status}`
+    : options?.includeDrafts
+      ? '/registrations?include_drafts=1'
+      : '/registrations';
+  const data: any = await fetchAllPages(query);
 
   return data.map((reg: any) => ({
     ...reg,
@@ -461,6 +466,54 @@ export async function createRegistration(data: {
 
 export async function approveRegistration(id: number | string) {
   return apiRequest(`/registrations/${id}/approve`, { method: 'POST' });
+}
+
+export interface BulkImportResult {
+  message: string;
+  batch: string;
+  created: number;
+  skipped: { row: number; reason: string }[];
+}
+
+export interface BulkActionResult {
+  id: number;
+  name: string;
+  ok: boolean;
+  message?: string;
+  registration_number?: string;
+  email?: string;
+  /** True when a new student login was created (default password = last name). */
+  login_created?: boolean;
+}
+
+/** Saves spreadsheet rows as draft registrations. Missing values stay null. */
+export async function bulkImportRegistrations(rows: Record<string, unknown>[]) {
+  return apiRequest<BulkImportResult>('/registrations/bulk-import', {
+    method: 'POST',
+    body: JSON.stringify({ rows }),
+  });
+}
+
+export async function bulkRegistrationAction(
+  action: 'approve' | 'reject' | 'delete',
+  ids: (number | string)[],
+  reason?: string
+) {
+  return apiRequest<{ message: string; results: BulkActionResult[] }>('/registrations/bulk-action', {
+    method: 'POST',
+    body: JSON.stringify({ action, ids: ids.map(Number), reason }),
+  });
+}
+
+export async function updateRegistrationFields(id: number | string, fields: Record<string, unknown>) {
+  return apiRequest<any>(`/registrations/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(fields),
+  });
+}
+
+export async function deleteRegistrationById(id: number | string) {
+  return apiRequest<any>(`/registrations/${id}`, { method: 'DELETE' });
 }
 
 export async function rejectRegistration(id: number | string, reason: string) {
@@ -639,6 +692,10 @@ export const apiClient = {
   createRegistration,
   approveRegistration,
   rejectRegistration,
+  bulkImportRegistrations,
+  bulkRegistrationAction,
+  updateRegistrationFields,
+  deleteRegistrationById,
 
   // Payments
   getPayments,

@@ -62,17 +62,20 @@ export function ResultsProvider({ children }: { children: React.ReactNode }) {
   const [courseOfferings, setCourseOfferings] = useState<CourseOffering[]>([]);
   const [studentProfiles, setStudentProfiles] = useState<StudentProfile[]>([]);
   const [loading, setLoading] = useState(false);
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  // A student on the default password is locked out of the API until they change it,
+  // so wait for that instead of firing requests the server must refuse.
+  const canLoad = isAuthenticated && !user?.mustChangePassword;
 
   // Load initial data
   useEffect(() => {
-    if (isAuthenticated) {
+    if (canLoad) {
       loadCourseOfferings();
       loadStudentProfiles();
       loadExamResults();
       loadSemesterResults();
     }
-  }, [isAuthenticated]);
+  }, [canLoad]);
 
   const loadCourseOfferings = async () => {
     try {

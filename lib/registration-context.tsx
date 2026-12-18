@@ -54,15 +54,18 @@ export function RegistrationProvider({ children }: { children: React.ReactNode }
   // Check if user is authenticated before loading data
   const auth = useAuth();
   const isAuthenticated = auth?.isAuthenticated ?? false;
+  // A student on the default password is locked out of the API until they change it,
+  // so wait for that instead of firing requests the server must refuse.
+  const canLoad = isAuthenticated && !auth?.user?.mustChangePassword;
 
-  // Load initial data only when authenticated
+  // Load initial data only when authenticated (and not waiting on a forced password change)
   useEffect(() => {
-    if (isAuthenticated) {
+    if (canLoad) {
       loadPrograms();
       loadDepartments();
       loadRegistrations();
     }
-  }, [isAuthenticated]);
+  }, [canLoad]);
 
   const loadPrograms = async () => {
     try {

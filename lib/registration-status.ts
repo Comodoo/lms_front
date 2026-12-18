@@ -11,6 +11,9 @@ import type { RegistrationStatus } from '@/lib/college-types';
  * registering the student (login created, registration number issued, bills
  * generated), so the UI calls it "Registered".
  */
+/** Shared starting password for student logins. Must match User::DEFAULT_STUDENT_PASSWORD on the server. */
+export const DEFAULT_STUDENT_PASSWORD = 'Zanmetro@27';
+
 export const REGISTRATION_STATUSES: RegistrationStatus[] = ['draft', 'pending', 'approved', 'rejected'];
 
 export const STATUS_LABEL: Record<RegistrationStatus, string> = {

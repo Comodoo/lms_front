@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Search, Filter, MoreVertical, Edit, Trash2, UserPlus, Eye, CheckCircle, XCircle, Key } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
+import { DEFAULT_STUDENT_PASSWORD } from '@/lib/registration-status';
 import { getStudents, resetStudentPassword } from '@/lib/api-client';
 import { registrationsApi } from '@/lib/api';
 import { TablePagination, usePagination } from '@/components/shared/table-pagination';
@@ -32,7 +33,7 @@ import Swal from 'sweetalert2';
 
 export default function AdminStudentsPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const { toast } = useToast();
   const [mounted, setMounted] = useState(false);
   const [students, setStudents] = useState<any[]>([]);
@@ -59,7 +60,8 @@ export default function AdminStudentsPage() {
         firstName: s.first_name,
         lastName: s.last_name,
         email: s.email,
-        userId: s.id,
+        // The login account's id. (s.id is the registration id, which is a different number.)
+        userId: s.user_id,
         registrationId: s.registration_id,
         programName: s.program_name || 'Not Assigned',
         department: s.department || 'N/A',
@@ -109,12 +111,10 @@ export default function AdminStudentsPage() {
     }
   };
 
-  const handleResetPassword = async (userId: string, lastName: string) => {
-    const newPassword = lastName.toLowerCase();
-    
+  const handleResetPassword = async (userId: string, studentName: string) => {
     const result = await Swal.fire({
       title: 'Reset Password?',
-      text: `Are you sure you want to reset the password for this student? The new password will be "${newPassword}".`,
+      text: `Reset the password for ${studentName} to the default "${DEFAULT_STUDENT_PASSWORD}"? They will be signed out and must choose a new password at their next login.`,
       icon: 'question',
       showCancelButton: true,
       confirmButtonColor: '#3085d6',
@@ -127,13 +127,13 @@ export default function AdminStudentsPage() {
         await resetStudentPassword(userId);
         Swal.fire(
           'Reset!',
-          'Student password has been reset successfully.',
+          `The password is now "${DEFAULT_STUDENT_PASSWORD}". The student must change it when they sign in.`,
           'success'
         );
-      } catch (error) {
+      } catch (error: any) {
         Swal.fire(
           'Error!',
-          'An error occurred while resetting the password.',
+          error?.message || 'An error occurred while resetting the password.',
           'error'
         );
       }
@@ -278,8 +278,8 @@ export default function AdminStudentsPage() {
                             Edit Student
                           </DropdownMenuItem>
                           
-                          {(student.userId || student.user_id) && (
-                            <DropdownMenuItem onClick={() => handleResetPassword(student.userId || student.user_id, student.lastName)}>
+                          {student.userId && can('students', 'reset_password') && (
+                            <DropdownMenuItem onClick={() => handleResetPassword(student.userId, `${student.firstName ?? ''} ${student.lastName ?? ''}`.trim() || 'this student')}>
                               <Key className="w-4 h-4 mr-2" />
                               Reset Password
                             </DropdownMenuItem>

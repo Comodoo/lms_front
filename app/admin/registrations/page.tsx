@@ -44,6 +44,7 @@ import { apiClient, type BulkActionResult } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import type { StudentRegistration } from '@/lib/college-types';
 import {
+    DEFAULT_STUDENT_PASSWORD,
     isDeletable,
     isReviewable,
     missingRequired,
@@ -673,7 +674,7 @@ function RegistrationsContent() {
                   <AlertTitle>New student logins were created</AlertTitle>
                   <AlertDescription>
                     Students sign in with their email (or, if they have none, the sign-in shown under their name, built from their
-                    registration number) and the default password <strong>Zanmetro@27</strong>. Ask them to change it after their first login.
+                    registration number) and the default password <strong>{DEFAULT_STUDENT_PASSWORD}</strong>. Ask them to change it after their first login.
                   </AlertDescription>
                 </Alert>
               )}

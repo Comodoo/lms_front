@@ -82,7 +82,9 @@ export default function LoginPage() {
     
     if (result.success) {
       // Redirect based on user role returned from login
-      const redirectPath = getRedirectPath((result as any).userRole || 'student');
+      const redirectPath = (result as any).mustChangePassword
+        ? '/change-password'
+        : getRedirectPath((result as any).userRole || 'student');
       router.push(redirectPath);
     } else {
       setMessage(result.message);

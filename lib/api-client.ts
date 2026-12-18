@@ -137,6 +137,10 @@ async function apiRequest<T>(
       // callers can no longer mistake it for a successful empty response.
     }
 
+    if (response.status === 403 && body?.code === 'PASSWORD_CHANGE_REQUIRED' && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('auth:password-change-required'));
+    }
+
     throw new ApiError(
       body?.message || body?.error || `Request failed with status ${response.status}`,
       response.status,

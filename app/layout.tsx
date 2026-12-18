@@ -1,4 +1,5 @@
 import { DemoBanner } from '@/components/shared/demo-banner'
+import { PasswordChangeGuard } from '@/components/shared/password-change-guard'
 import { AuthProvider } from '@/lib/auth-context'
 import { ChatProvider } from '@/lib/chat-context'
 import { LanguageProvider } from '@/lib/language-context'
@@ -39,6 +40,7 @@ export default function RootLayout({
         <ThemeProvider>
           <LanguageProvider>
             <AuthProvider>
+              <PasswordChangeGuard />
               <RegistrationProvider>
                 <ResultsProvider>
                   <LMSProvider>

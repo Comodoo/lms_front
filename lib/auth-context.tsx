@@ -29,6 +29,8 @@ export interface AuthUser {
   roles?: string[];
   permissions?: string[];
   canAccessAdminPanel?: boolean;
+  /** True while the account still has its default password. */
+  mustChangePassword?: boolean;
 }
 
 export interface UserPreferences {
@@ -52,7 +54,7 @@ export interface AuthState {
 }
 
 export interface AuthContextType extends AuthState {
-  login: (email: string, password: string) => Promise<{ success: boolean; message: string; requiresTwoFactor?: boolean }>;
+  login: (email: string, password: string) => Promise<{ success: boolean; message: string; requiresTwoFactor?: boolean; userRole?: string; mustChangePassword?: boolean }>;
   signup: (data: SignupData) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
   resetPassword: (email: string) => Promise<{ success: boolean; message: string }>;
@@ -222,6 +224,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 roles: roleIds,
                 permissions: Array.isArray(payload.permissions) ? payload.permissions : prev.user.permissions,
                 canAccessAdminPanel: !!payload.can_access_admin_panel,
+                mustChangePassword: !!payload.user.must_change_password,
               };
               localStorage.setItem('lms-auth', JSON.stringify({ user: updatedUser }));
               return { ...prev, user: updatedUser };
@@ -239,7 +242,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('lms-users', JSON.stringify(users));
   }, [users]);
 
-  const login = useCallback(async (email: string, password: string): Promise<{ success: boolean; message: string; requiresTwoFactor?: boolean; userRole?: string }> => {
+  const login = useCallback(async (email: string, password: string): Promise<{ success: boolean; message: string; requiresTwoFactor?: boolean; userRole?: string; mustChangePassword?: boolean }> => {
     setState(prev => ({ ...prev, isLoading: true, error: null }));
 
     try {
@@ -277,6 +280,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           roles: roleIds,
           permissions: Array.isArray(permissions) ? permissions : [],
           canAccessAdminPanel: !!can_access_admin_panel,
+          mustChangePassword: !!backendUser.must_change_password,
         };
 
         setState({
@@ -287,7 +291,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
 
         localStorage.setItem('lms-auth', JSON.stringify({ user: authUser }));
-        return { success: true, message: 'Login successful', userRole: authUser.role };
+        return { success: true, message: 'Login successful', userRole: authUser.role, mustChangePassword: authUser.mustChangePassword };
       }
       
       setState(prev => ({ ...prev, isLoading: false, error: 'Invalid response from server' }));
@@ -445,24 +449,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { success: false, message: 'Not logged in' };
     }
 
-    await new Promise(resolve => setTimeout(resolve, 500));
-
-    const user = users.find(u => u.id === state.user?.id);
-    
-    if (!user || user.password !== currentPassword) {
-      return { success: false, message: 'Current password is incorrect' };
-    }
-
     if (newPassword.length < 8) {
       return { success: false, message: 'New password must be at least 8 characters' };
     }
 
-    setUsers(prev => prev.map(u => 
-      u.id === state.user?.id ? { ...u, password: newPassword } : u
-    ));
+    const response: any = await authApi.changePassword({
+      current_password: currentPassword,
+      password: newPassword,
+      password_confirmation: newPassword,
+    });
+
+    if (response.error) {
+      return { success: false, message: response.error };
+    }
+
+    // The server has cleared the "must change password" flag.
+    const updatedUser: AuthUser = { ...state.user, mustChangePassword: false };
+    setState((prev) => ({ ...prev, user: updatedUser }));
+    localStorage.setItem('lms-auth', JSON.stringify({ user: updatedUser }));
 
     return { success: true, message: 'Password changed successfully' };
-  }, [state.user, users]);
+  }, [state.user]);
 
   const deleteAccount = useCallback(async (password: string): Promise<{ success: boolean; message: string }> => {
     if (!state.user) {
@@ -625,6 +632,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           roles: roleIds,
           permissions: Array.isArray(permissions) ? permissions : [],
           canAccessAdminPanel: !!can_access_admin_panel,
+          mustChangePassword: !!backendUser.must_change_password,
         };
         setState((prev) => ({ ...prev, user: authUser }));
         localStorage.setItem('lms-auth', JSON.stringify({ user: authUser }));

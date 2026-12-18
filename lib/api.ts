@@ -142,6 +142,9 @@ async function apiFetch<T>(
           window.location.href = '/login';
         }
       }
+      if (response.status === 403 && data.code === 'PASSWORD_CHANGE_REQUIRED' && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('auth:password-change-required'));
+      }
       return { error: data.message || data.error || 'Request failed' };
     }
 

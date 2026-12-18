@@ -48,17 +48,20 @@ export function isDeletable(status: string): boolean {
   return status !== 'approved';
 }
 
-/** What a registration needs before it can be registered. */
+/** What a registration needs before it can be registered (email or registration number is checked separately). */
 export const REQUIRED_TO_REGISTER = [
   { field: 'firstName', label: 'First name' },
   { field: 'lastName', label: 'Last name' },
-  { field: 'email', label: 'Email' },
   { field: 'programId', label: 'Program' },
 ] as const;
 
+const isBlank = (v: unknown) => v === null || v === undefined || String(v).trim() === '';
+
 export function missingRequired(registration: Record<string, any>): string[] {
-  return REQUIRED_TO_REGISTER.filter(({ field }) => {
-    const v = registration[field];
-    return v === null || v === undefined || String(v).trim() === '';
-  }).map(({ label }) => label);
+  const missing: string[] = REQUIRED_TO_REGISTER.filter(({ field }) => isBlank(registration[field])).map(({ label }) => label);
+  // A student signs in with their email, or with a login generated from their registration number.
+  if (isBlank(registration.email) && isBlank(registration.registrationNumber)) {
+    missing.push('Email (or registration number)');
+  }
+  return missing;
 }

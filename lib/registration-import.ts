@@ -162,8 +162,10 @@ export function checkRow(row: ImportRow, programs: ProgramRef[]): RowCheck {
   if (!val('first_name')) missing.push('First name');
   if (!val('last_name')) missing.push('Last name');
 
-  if (!val('email')) missing.push('Email');
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val('email'))) {
+  if (!val('email')) {
+    // No email is fine when there is a registration number: the login is generated from it.
+    if (!val('registration_number')) missing.push('Email or registration number');
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val('email'))) {
     missing.push('Email');
     warnings.push(`Email "${val('email')}" is not valid`);
   }

@@ -488,8 +488,10 @@ export interface BulkActionResult {
   message?: string;
   registration_number?: string;
   email?: string;
-  /** True when a new student login was created (default password = last name). */
+  /** True when a new student login was created (default password applies). */
   login_created?: boolean;
+  /** What the student signs in with. Generated from the registration number when there is no email. */
+  login_email?: string;
 }
 
 /** Saves spreadsheet rows as draft registrations. Missing values stay null. */

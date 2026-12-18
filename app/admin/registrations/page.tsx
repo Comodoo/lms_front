@@ -625,6 +625,9 @@ function RegistrationsContent() {
                       <strong>{r.name}</strong>
                       {r.ok && r.registration_number && <span className="text-muted-foreground"> · {r.registration_number}</span>}
                       {!r.ok && <span className="text-red-600"> — {r.message}</span>}
+                      {r.ok && r.login_created && r.login_email && (
+                        <span className="block text-xs text-muted-foreground">Sign-in: {r.login_email}</span>
+                      )}
                     </span>
                   </div>
                 ))}
@@ -633,7 +636,8 @@ function RegistrationsContent() {
                 <Alert>
                   <AlertTitle>New student logins were created</AlertTitle>
                   <AlertDescription>
-                    Students sign in with their email and the default password, which is <strong>Zanmetro@27</strong>. Ask them to change it after their first login.
+                    Students sign in with their email (or, if they have none, the sign-in shown under their name, built from their
+                    registration number) and the default password <strong>Zanmetro@27</strong>. Ask them to change it after their first login.
                   </AlertDescription>
                 </Alert>
               )}

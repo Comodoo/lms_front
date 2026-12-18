@@ -521,6 +521,12 @@ export default function RegistrationDetailPage() {
                       <span className="font-medium">{registration.registrationNumber}</span>
                     </div>
                   )}
+                  {(registration as any).user?.email && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm text-muted-foreground">Sign-in</span>
+                      <span className="font-medium break-all text-right">{(registration as any).user.email}</span>
+                    </div>
+                  )}
                   {registration.collegeExamNumber && (
                     <div className="flex items-center justify-between">
                       <span className="text-sm text-muted-foreground">College Exam No.</span>

@@ -43,9 +43,13 @@ export function isReviewable(status: string): boolean {
   return status === 'draft' || status === 'pending';
 }
 
-/** A registered student cannot be deleted; everything else can. */
-export function isDeletable(status: string): boolean {
-  return status !== 'approved';
+/**
+ * Any registration can be deleted. The server still refuses a registered
+ * student who has completed payments or exam results (financial and academic
+ * records) and says why.
+ */
+export function isDeletable(_status: string): boolean {
+  return true;
 }
 
 /** What a registration needs before it can be registered (email or registration number is checked separately). */

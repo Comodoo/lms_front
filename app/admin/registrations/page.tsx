@@ -569,6 +569,17 @@ function RegistrationsContent() {
                 </DialogTitle>
                 <DialogDescription>{CONFIRM_COPY[confirm.action].body}</DialogDescription>
               </DialogHeader>
+              {confirm.action === 'delete' &&
+                registrations.some((r) => confirm.ids.includes(String(r.id)) && r.status === 'approved') && (
+                  <Alert variant="destructive">
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertTitle>This includes registered students</AlertTitle>
+                    <AlertDescription>
+                      Their registration, unpaid bills and sign-in account are removed for good. Students with completed payments or
+                      exam results cannot be deleted, and will be listed as skipped.
+                    </AlertDescription>
+                  </Alert>
+                )}
               {confirm.action === 'reject' && (
                 <div className="space-y-2 py-2">
                   <Label htmlFor="reason">Rejection reason</Label>

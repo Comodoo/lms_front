@@ -37,7 +37,8 @@ export type FeeType = 'registration_fee' | 'tuition_fee' | 'library_fee' | 'labo
 export interface StudentRegistration {
   id: string;
   userId: string;
-  registrationNumber?: string; // Assigned after approval
+  registrationNumber?: string; // Supplied at import, or assigned on approval
+  collegeExamNumber?: string; // The college's own examination number
 
   // Personal Information
   firstName: string;

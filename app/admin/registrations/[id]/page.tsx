@@ -521,6 +521,12 @@ export default function RegistrationDetailPage() {
                       <span className="font-medium">{registration.registrationNumber}</span>
                     </div>
                   )}
+                  {registration.collegeExamNumber && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-muted-foreground">College Exam No.</span>
+                      <span className="font-medium">{registration.collegeExamNumber}</span>
+                    </div>
+                  )}
                   <p className="text-xs text-muted-foreground">{STATUS_HELP[registration.status]}</p>
                 </div>
 

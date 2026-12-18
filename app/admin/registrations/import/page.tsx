@@ -183,7 +183,8 @@ export default function BulkImportPage() {
                     <TableHead>Name</TableHead>
                     <TableHead>Email</TableHead>
                     <TableHead>Program</TableHead>
-                    <TableHead>Phone</TableHead>
+                    <TableHead>Reg. No.</TableHead>
+                    <TableHead>Exam No.</TableHead>
                     <TableHead>Check</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -246,7 +247,8 @@ function PreviewRow({ row, missing, warnings }: { row: ImportRow; missing: strin
       <TableCell>{[row.first_name, row.last_name].filter(Boolean).join(' ') || '—'}</TableCell>
       <TableCell>{v('email')}</TableCell>
       <TableCell>{v('program')}</TableCell>
-      <TableCell>{v('phone')}</TableCell>
+      <TableCell>{v('registration_number')}</TableCell>
+      <TableCell>{v('college_exam_number')}</TableCell>
       <TableCell className="space-y-1">
         {missing.length === 0 ? (
           <Badge variant="default">Ready</Badge>

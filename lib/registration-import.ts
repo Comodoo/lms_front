@@ -20,6 +20,8 @@ export const IMPORT_COLUMNS: ImportColumn[] = [
   { key: 'last_name', header: 'Last Name', required: true, note: 'Family name', example: 'Doe' },
   { key: 'email', header: 'Email', required: true, note: 'Becomes the student login. Must be unique.', example: 'jane.doe@example.com' },
   { key: 'program', header: 'Program', required: true, note: 'Program code or exact program name (see the Programs list)', example: 'CS101' },
+  { key: 'registration_number', header: 'Registration Number', required: false, note: 'The student\'s existing number (e.g. NACTE). Kept as is. Leave empty to have one generated when registered. Must be unique.', example: 'NS1234/0001/2026', aliases: ['NACTE Reg No', 'NACTE Registration Number', 'Reg No', 'Registration No'] },
+  { key: 'college_exam_number', header: 'College Exam Number', required: false, note: 'The college\'s own examination number', example: 'PST4MEIIZANMETRO/2026/1', aliases: ['College Exam No', 'Exam Number', 'Exam No'] },
   { key: 'phone', header: 'Phone', required: false, note: 'Include country code', example: '+255712345678' },
   { key: 'gender', header: 'Gender', required: false, note: 'male, female or other', example: 'female' },
   { key: 'date_of_birth', header: 'Date of Birth', required: false, note: 'YYYY-MM-DD', example: '2004-05-21' },

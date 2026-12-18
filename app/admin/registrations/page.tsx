@@ -64,6 +64,8 @@ type BulkAction = 'approve' | 'reject' | 'delete';
 const EDIT_FIELDS: { key: string; label: string; type?: string }[] = [
   { key: 'firstName', label: 'First name' },
   { key: 'lastName', label: 'Last name' },
+  { key: 'registrationNumber', label: 'Registration number' },
+  { key: 'collegeExamNumber', label: 'College exam number' },
   { key: 'email', label: 'Email', type: 'email' },
   { key: 'phone', label: 'Phone' },
   { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
@@ -155,7 +157,7 @@ function RegistrationsContent() {
     return registrations.filter((r) => {
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
       if (!term) return true;
-      return [r.firstName, r.lastName, r.email, r.nationalId, r.registrationNumber].some((v) =>
+      return [r.firstName, r.lastName, r.email, r.nationalId, r.registrationNumber, r.collegeExamNumber].some((v) =>
         (v ?? '').toString().toLowerCase().includes(term)
       );
     });
@@ -239,6 +241,7 @@ function RegistrationsContent() {
     return filteredRegistrations.map((r) => ({
       'Registration ID': r.id,
       'Registration No.': r.registrationNumber ?? '',
+      'College Exam No.': r.collegeExamNumber ?? '',
       'First Name': r.firstName ?? '',
       'Last Name': r.lastName ?? '',
       'Email': r.email ?? '',
@@ -253,7 +256,7 @@ function RegistrationsContent() {
 
   const handleExportExcel = () => {
     const ws = XLSX.utils.json_to_sheet(getExportData());
-    ws['!cols'] = Array(11).fill({ wch: 20 });
+    ws['!cols'] = Array(12).fill({ wch: 20 });
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Registrations');
     XLSX.writeFile(wb, `Student_Registrations_${new Date().toISOString().split('T')[0]}.xlsx`);
@@ -366,7 +369,7 @@ function RegistrationsContent() {
             <div className="flex-1 relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                placeholder="Search by name, email, national ID or registration number..."
+                placeholder="Search by name, email, national ID, registration or exam number..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="pl-10"
@@ -465,13 +468,14 @@ function RegistrationsContent() {
                 <TableHead>Program</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Reg. No.</TableHead>
+                <TableHead>Exam No.</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredRegistrations.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                     {loading ? 'Loading...' : 'No registrations found'}
                   </TableCell>
                 </TableRow>
@@ -498,6 +502,7 @@ function RegistrationsContent() {
                         </div>
                       </TableCell>
                       <TableCell>{registration.registrationNumber || dash}</TableCell>
+                      <TableCell>{registration.collegeExamNumber || dash}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1">
                           <Button variant="ghost" size="sm" title="View" onClick={() => router.push(`/admin/registrations/${registration.id}`)}>

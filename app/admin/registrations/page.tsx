@@ -54,7 +54,7 @@ import {
 } from '@/lib/registration-status';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { AlertTriangle, CheckCircle2, Download, Eye, Filter, Pencil, PlusCircle, Search, Trash2, Upload, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Download, Eye, Filter, Pencil, PlusCircle, Search, Trash2, Upload, XCircle } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
@@ -115,6 +115,8 @@ function RegistrationsContent() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get('status') || 'all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const [confirm, setConfirm] = useState<{ action: BulkAction; ids: string[] } | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
@@ -163,12 +165,42 @@ function RegistrationsContent() {
     });
   }, [registrations, searchTerm, statusFilter]);
 
+  // Pagination ---------------------------------------------------------------
+  const totalPages = Math.max(1, Math.ceil(filteredRegistrations.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageStart = (currentPage - 1) * pageSize;
+  const pageRows = filteredRegistrations.slice(pageStart, pageStart + pageSize);
+
+  // A new search, filter or page size starts again from page 1.
+  useEffect(() => {
+    setPage(1);
+  }, [searchTerm, statusFilter, pageSize]);
+
+  const pageNumbers = useMemo(() => {
+    // 1 … 4 5 [6] 7 8 … 20
+    const pages = new Set([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+    const sorted = [...pages].filter((n) => n >= 1 && n <= totalPages).sort((a, b) => a - b);
+    const out: (number | 'gap')[] = [];
+    sorted.forEach((n, i) => {
+      if (i > 0 && n - sorted[i - 1] > 1) out.push('gap');
+      out.push(n);
+    });
+    return out;
+  }, [currentPage, totalPages]);
+
   const count = (status: string) => registrations.filter((r) => r.status === status).length;
 
   // Selection --------------------------------------------------------------
-  const visibleIds = filteredRegistrations.map((r) => String(r.id));
-  const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
-  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(visibleIds));
+  // The header checkbox acts on the current page; "Select all N" reaches every match.
+  const pageIds = pageRows.map((r) => String(r.id));
+  const allFilteredIds = filteredRegistrations.map((r) => String(r.id));
+  const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+  const toggleAll = () =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      pageIds.forEach((id) => (allSelected ? next.delete(id) : next.add(id)));
+      return next;
+    });
   const toggleOne = (id: string) =>
     setSelected((prev) => {
       const next = new Set(prev);
@@ -448,6 +480,11 @@ function RegistrationsContent() {
               Delete ({selectedDeletable.length})
             </Button>
           )}
+          {allSelected && selected.size < allFilteredIds.length && (
+            <Button size="sm" variant="link" onClick={() => setSelected(new Set(allFilteredIds))}>
+              Select all {allFilteredIds.length} matching
+            </Button>
+          )}
           <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
             Clear
           </Button>
@@ -480,7 +517,7 @@ function RegistrationsContent() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredRegistrations.map((registration) => {
+                pageRows.map((registration) => {
                   const id = String(registration.id);
                   const missing = isReviewable(registration.status) ? missingRequired(registration) : [];
                   const fullName = [registration.firstName, registration.lastName].filter(Boolean).join(' ');
@@ -555,6 +592,58 @@ function RegistrationsContent() {
               )}
             </TableBody>
           </Table>
+          {filteredRegistrations.length > 0 && (
+            <div className="flex flex-col gap-3 border-t px-4 py-3 md:flex-row md:items-center md:justify-between">
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                <span>
+                  Showing {pageStart + 1}–{Math.min(pageStart + pageSize, filteredRegistrations.length)} of {filteredRegistrations.length}
+                </span>
+                <div className="flex items-center gap-2">
+                  <span>Rows per page</span>
+                  <Select value={String(pageSize)} onValueChange={(v) => setPageSize(Number(v))}>
+                    <SelectTrigger className="h-8 w-[72px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[10, 25, 50, 100].map((n) => (
+                        <SelectItem key={n} value={String(n)}>
+                          {n}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
+                <Button variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>
+                  <ChevronLeft className="h-4 w-4" />
+                  Previous
+                </Button>
+                {pageNumbers.map((n, i) =>
+                  n === 'gap' ? (
+                    <span key={`gap-${i}`} className="px-1 text-muted-foreground">
+                      …
+                    </span>
+                  ) : (
+                    <Button
+                      key={n}
+                      size="sm"
+                      variant={n === currentPage ? 'default' : 'outline'}
+                      className="min-w-8"
+                      onClick={() => setPage(n)}
+                      aria-current={n === currentPage ? 'page' : undefined}
+                    >
+                      {n}
+                    </Button>
+                  )
+                )}
+                <Button variant="outline" size="sm" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}>
+                  Next
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

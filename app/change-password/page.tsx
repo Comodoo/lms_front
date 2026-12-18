@@ -49,7 +49,8 @@ export default function ChangePasswordPage() {
     setSaving(true);
     const result = await changePassword(current, next);
     if (result.success) {
-      router.replace(homeFor(user?.role));
+      // Missing personal details come next, before the student can use the portal.
+      router.replace(user?.profileMissing && user.profileMissing.length > 0 ? '/complete-profile' : homeFor(user?.role));
     } else {
       setError(result.message);
       setSaving(false);

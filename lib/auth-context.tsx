@@ -31,6 +31,8 @@ export interface AuthUser {
   canAccessAdminPanel?: boolean;
   /** True while the account still has its default password. */
   mustChangePassword?: boolean;
+  /** Personal details a student still has to fill in (keys, e.g. 'phone'). Empty when complete. */
+  profileMissing?: string[];
 }
 
 export interface UserPreferences {
@@ -54,7 +56,7 @@ export interface AuthState {
 }
 
 export interface AuthContextType extends AuthState {
-  login: (email: string, password: string) => Promise<{ success: boolean; message: string; requiresTwoFactor?: boolean; userRole?: string; mustChangePassword?: boolean }>;
+  login: (email: string, password: string) => Promise<{ success: boolean; message: string; requiresTwoFactor?: boolean; userRole?: string; mustChangePassword?: boolean; profileMissing?: string[] }>;
   signup: (data: SignupData) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
   verifyEmail: (code: string) => Promise<{ success: boolean; message: string }>;
@@ -223,6 +225,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 permissions: Array.isArray(payload.permissions) ? payload.permissions : prev.user.permissions,
                 canAccessAdminPanel: !!payload.can_access_admin_panel,
                 mustChangePassword: !!payload.user.must_change_password,
+                profileMissing: Array.isArray(payload.profile_missing) ? payload.profile_missing : [],
               };
               localStorage.setItem('lms-auth', JSON.stringify({ user: updatedUser }));
               return { ...prev, user: updatedUser };
@@ -240,7 +243,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('lms-users', JSON.stringify(users));
   }, [users]);
 
-  const login = useCallback(async (email: string, password: string): Promise<{ success: boolean; message: string; requiresTwoFactor?: boolean; userRole?: string; mustChangePassword?: boolean }> => {
+  const login = useCallback(async (email: string, password: string): Promise<{ success: boolean; message: string; requiresTwoFactor?: boolean; userRole?: string; mustChangePassword?: boolean; profileMissing?: string[] }> => {
     setState(prev => ({ ...prev, isLoading: true, error: null }));
 
     try {
@@ -252,7 +255,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (response.data) {
-        const { token, user: backendUser, roles, permissions, can_access_admin_panel } = response.data as any;
+        const { token, user: backendUser, roles, permissions, can_access_admin_panel, profile_missing } = response.data as any;
         
         // Store token in localStorage
         localStorage.setItem('auth_token', token);
@@ -279,6 +282,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           permissions: Array.isArray(permissions) ? permissions : [],
           canAccessAdminPanel: !!can_access_admin_panel,
           mustChangePassword: !!backendUser.must_change_password,
+          profileMissing: Array.isArray(profile_missing) ? profile_missing : [],
         };
 
         setState({
@@ -289,7 +293,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
 
         localStorage.setItem('lms-auth', JSON.stringify({ user: authUser }));
-        return { success: true, message: 'Login successful', userRole: authUser.role, mustChangePassword: authUser.mustChangePassword };
+        return { success: true, message: 'Login successful', userRole: authUser.role, mustChangePassword: authUser.mustChangePassword, profileMissing: authUser.profileMissing };
       }
       
       setState(prev => ({ ...prev, isLoading: false, error: 'Invalid response from server' }));
@@ -575,7 +579,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const response = await authApi.me();
       if (response.data) {
-        const { user: backendUser, roles, permissions, can_access_admin_panel } = response.data as any;
+        const { user: backendUser, roles, permissions, can_access_admin_panel, profile_missing } = response.data as any;
         const roleIds = Array.isArray(roles) ? roles.map((r: any) => (typeof r === 'string' ? r : r.role_id)).filter(Boolean) : [];
         const authUser: AuthUser = {
           ...(state.user as any),
@@ -587,6 +591,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           permissions: Array.isArray(permissions) ? permissions : [],
           canAccessAdminPanel: !!can_access_admin_panel,
           mustChangePassword: !!backendUser.must_change_password,
+          profileMissing: Array.isArray(profile_missing) ? profile_missing : [],
         };
         setState((prev) => ({ ...prev, user: authUser }));
         localStorage.setItem('lms-auth', JSON.stringify({ user: authUser }));

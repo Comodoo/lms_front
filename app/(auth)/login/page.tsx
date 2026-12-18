@@ -32,9 +32,9 @@ export default function LoginPage() {
   const validateForm = () => {
     const newErrors: { email?: string; password?: string } = {};
     
-    if (!email) {
-      newErrors.email = 'Email is required';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!email.trim()) {
+      newErrors.email = 'Enter your email or registration number';
+    } else if (email.includes('@') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       newErrors.email = 'Please enter a valid email';
     }
     
@@ -73,7 +73,7 @@ export default function LoginPage() {
     
     if (!validateForm()) return;
     
-    const result = await login(email, password);
+    const result = await login(email.trim(), password);
     
     if (result.requiresTwoFactor) {
       setShowTwoFactor(true);
@@ -82,9 +82,12 @@ export default function LoginPage() {
     
     if (result.success) {
       // Redirect based on user role returned from login
-      const redirectPath = (result as any).mustChangePassword
+      // First login: new password first, then fill in any missing personal details.
+      const redirectPath = result.mustChangePassword
         ? '/change-password'
-        : getRedirectPath((result as any).userRole || 'student');
+        : result.profileMissing && result.profileMissing.length > 0
+          ? '/complete-profile'
+          : getRedirectPath(result.userRole || 'student');
       router.push(redirectPath);
     } else {
       setMessage(result.message);
@@ -237,16 +240,18 @@ export default function LoginPage() {
                 
                 <FieldGroup>
                   <Field>
-                    <FieldLabel>Email address</FieldLabel>
+                    <FieldLabel>Email or registration number</FieldLabel>
                     <div className="relative">
                       <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
-                        type="email"
-                        placeholder="you@example.com"
+                        type="text"
+                        placeholder="you@example.com or NS1234/0001/2026"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         className="pl-10"
-                        autoComplete="email"
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
                       />
                     </div>
                     {errors.email && <FieldError>{errors.email}</FieldError>}

@@ -664,6 +664,27 @@ export async function getCourses() {
   return apiRequest('/courses');
 }
 
+// ==================== STUDENT PROFILE (self-service completion) ====================
+
+export interface StudentProfileData {
+  registration: Record<string, string | null>;
+  /** Keys of details still empty, e.g. ['phone', 'city'] */
+  missing: string[];
+  /** key -> label for every required detail */
+  labels: Record<string, string>;
+}
+
+export async function getStudentProfile() {
+  return apiRequest<StudentProfileData>('/student/profile');
+}
+
+export async function updateStudentProfile(fields: Record<string, string | null>) {
+  return apiRequest<StudentProfileData & { message: string }>('/student/profile', {
+    method: 'PUT',
+    body: JSON.stringify(fields),
+  });
+}
+
 // ==================== DASHBOARD ====================
 
 export async function getDashboardStats() {
@@ -673,6 +694,8 @@ export async function getDashboardStats() {
 // ==================== EXPORT ====================
 
 export const apiClient = {
+  getStudentProfile,
+  updateStudentProfile,
   // Auth
   register,
   login,

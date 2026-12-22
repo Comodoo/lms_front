@@ -64,7 +64,7 @@ const MODULE_SPEC = {
   },
   registrations: {
     label: 'Registrations',
-    actions: ['view', 'create', 'update', 'delete', 'approve', 'reject'],
+    actions: ['view', 'create', 'update', 'delete', 'approve', 'reject', 'progress'],
   },
   results: {
     label: 'Results',
@@ -309,6 +309,7 @@ export const ADMIN_ROUTE_PERMISSIONS: { prefix: string; module: PermissionModule
   { prefix: '/admin/users', module: 'students', action: 'view' },
   { prefix: '/admin/programs', module: 'programs', action: 'view' },
   { prefix: '/admin/courses', module: 'courses', action: 'view' },
+  { prefix: '/admin/progression', module: 'registrations', action: 'view' },
   { prefix: '/admin/registrations/new', module: 'registrations', action: 'create' },
   { prefix: '/admin/registrations/import', module: 'registrations', action: 'create' },
   { prefix: '/admin/registrations', module: 'registrations', action: 'view' },

@@ -667,7 +667,7 @@ export async function getCourses() {
 // ==================== STUDENT PROFILE (self-service completion) ====================
 
 export interface StudentProfileData {
-  registration: Record<string, string | null>;
+  registration: Record<string, any>;
   /** Keys of details still empty, e.g. ['phone', 'city'] */
   missing: string[];
   /** key -> label for every required detail */
@@ -685,6 +685,74 @@ export async function updateStudentProfile(fields: Record<string, string | null>
   });
 }
 
+// ==================== STUDENT PROGRESSION ====================
+
+export interface ProgressionStudent {
+  id: number;
+  name: string;
+  registration_number: string | null;
+  current_year: number;
+  current_semester: number;
+  academic_year: string | null;
+  student_status: string;
+  eligible: boolean;
+  reason: string | null;
+  results_count: number;
+  failed_count: number;
+  outstanding_balance: number;
+  next: { year: number; semester: number } | null;
+}
+
+export interface ProgressionResult {
+  id: number;
+  outcome: 'promote' | 'graduate' | 'set' | 'skipped' | 'error';
+  message?: string;
+  bills?: number;
+}
+
+export async function getProgression(params: { program_id: number | string; year?: number; semester?: number; status?: string }) {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && q.set(k, String(v)));
+  return apiRequest<{
+    program: { id: number; name: string; duration: number };
+    pass_mark: number;
+    students: ProgressionStudent[];
+  }>(`/progression?${q.toString()}`);
+}
+
+export async function promoteStudents(body: {
+  program_id: number;
+  from_year: number;
+  from_semester: number;
+  academic_year: string;
+  ids?: number[];
+  override_ids?: number[];
+  reason?: string;
+}) {
+  return apiRequest<{ message: string; moved: number; graduated: number; results: ProgressionResult[] }>(
+    '/progression/promote',
+    { method: 'POST', body: JSON.stringify(body) }
+  );
+}
+
+export async function setStudentProgression(body: {
+  ids: number[];
+  year: number;
+  semester: number;
+  student_status: string;
+  academic_year?: string;
+  reason: string;
+}) {
+  return apiRequest<{ message: string; updated: number; results: ProgressionResult[] }>(
+    '/progression/set',
+    { method: 'POST', body: JSON.stringify(body) }
+  );
+}
+
+export async function getProgressionHistory(registrationId: number) {
+  return apiRequest<any[]>(`/progression/history?registration_id=${registrationId}`);
+}
+
 // ==================== DASHBOARD ====================
 
 export async function getDashboardStats() {
@@ -694,6 +762,10 @@ export async function getDashboardStats() {
 // ==================== EXPORT ====================
 
 export const apiClient = {
+  getProgression,
+  promoteStudents,
+  setStudentProgression,
+  getProgressionHistory,
   getStudentProfile,
   updateStudentProfile,
   // Auth

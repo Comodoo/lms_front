@@ -19,6 +19,7 @@ import {
     BookOpen,
     ChevronRight,
     ClipboardList,
+    TrendingUp,
     DollarSign,
     FileText,
     GraduationCap,
@@ -47,6 +48,7 @@ const navigation = [
   { name: 'Programs', href: '/admin/programs', icon: GraduationCap, module: 'programs', action: 'view' },
   { name: 'Courses', href: '/admin/courses', icon: BookOpen, module: 'courses', action: 'view' },
   { name: 'Registrations', href: '/admin/registrations', icon: ClipboardList, module: 'registrations', action: 'view' },
+  { name: 'Progression', href: '/admin/progression', icon: TrendingUp, module: 'registrations', action: 'view' },
   { name: 'Results', href: '/admin/results', icon: FileText, module: 'results', action: 'view' },
   // Fee structure and payment transactions are one area, so one code: fees.view.
   { name: 'Payments', href: '/admin/payments', icon: DollarSign, module: 'fees', action: 'view' },

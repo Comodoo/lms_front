@@ -31,6 +31,11 @@ export default function StudentDashboard() {
   const [examResults, setExamResults] = useState<any[]>([]);
   const [resultsLoading, setResultsLoading] = useState(false);
   const [programCoursesCount, setProgramCoursesCount] = useState(0);
+  const [progress, setProgress] = useState<Record<string, any> | null>(null);
+
+  useEffect(() => {
+    apiClient.getStudentProfile().then((p) => setProgress(p.registration)).catch(() => {});
+  }, []);
 
   const hasRegistration = registrations.length > 0;
   const currentRegistration = registrations[0];
@@ -236,8 +241,23 @@ export default function StudentDashboard() {
               <LayoutGrid className="h-6 w-6 text-cyan-600" />
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Registered Semester</p>
-              <p className="text-2xl font-bold">{studentData.registeredSemester}</p>
+              <p className="text-xs text-muted-foreground">Current Level</p>
+              {progress?.current_year ? (
+                <>
+                  <p className="text-2xl font-bold">
+                    {progress.student_status === 'graduated'
+                      ? 'Graduated'
+                      : `Year ${progress.current_year} · Sem ${progress.current_semester}`}
+                  </p>
+                  <p className="text-xs text-muted-foreground capitalize">
+                    {[progress.academic_year, progress.student_status !== 'active' && progress.student_status]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </>
+              ) : (
+                <p className="text-2xl font-bold">Semester {studentData.registeredSemester}</p>
+              )}
             </div>
           </CardContent>
         </Card>

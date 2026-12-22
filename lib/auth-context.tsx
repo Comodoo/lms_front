@@ -523,8 +523,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return state.user?.role === 'instructor';
   }, [state.user]);
 
+  // Only the system ADMIN role is returned as the wildcard by the backend.
+  const hasWildcard = (state.user?.permissions || []).includes('*');
+
   const isAdmin = useCallback((): boolean => {
-    return state.user?.role === 'admin';
+    return hasWildcard;
   }, [state.user]);
 
   const isAccountant = useCallback((): boolean => {
@@ -540,16 +543,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [state.user]);
 
   const canAccessInstructorRoutes = useCallback((): boolean => {
-    return state.user?.role === 'instructor' || state.user?.role === 'admin';
+    return state.user?.role === 'instructor' || hasWildcard;
   }, [state.user]);
 
   const canAccessAdminRoutes = useCallback((): boolean => {
-    return !!state.user?.canAccessAdminPanel || state.user?.role === 'admin';
+    return !!state.user?.canAccessAdminPanel;
   }, [state.user]);
 
   const can = useCallback((module: string, action: string): boolean => {
     if (!state.user) return false;
-    if (state.user.role === 'admin') return true;
+    // Access comes from roles only; the account-type column (`role`) never grants anything here.
     const codes = state.user.permissions || [];
     if (codes.includes('*')) return true;
     return codes.includes(`${module}.${action}`);
@@ -560,19 +563,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [can]);
 
   const canAccessAccountantRoutes = useCallback((): boolean => {
-    return state.user?.role === 'accountant' || state.user?.role === 'admin';
+    return state.user?.role === 'accountant' || hasWildcard;
   }, [state.user]);
 
   const canAccessOperationsRoutes = useCallback((): boolean => {
-    return state.user?.role === 'operations' || state.user?.role === 'admin';
+    return state.user?.role === 'operations' || hasWildcard;
   }, [state.user]);
 
   const canAccessAdminPanel = useCallback((): boolean => {
-    return !!state.user?.canAccessAdminPanel || state.user?.role === 'admin';
+    return !!state.user?.canAccessAdminPanel;
   }, [state.user]);
 
   const isSuperAdmin = useCallback((): boolean => {
-    return state.user?.role === 'admin' || (state.user?.permissions || []).includes('*');
+    return hasWildcard;
   }, [state.user]);
 
   const refreshProfile = useCallback(async (): Promise<void> => {

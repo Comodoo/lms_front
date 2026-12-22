@@ -71,7 +71,7 @@ export function ResultsProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (canLoad) {
       // Students and instructors are scoped server-side; other staff need the matching permission.
-      const open = user?.role === 'student' || user?.role === 'instructor' || user?.role === 'admin';
+      const open = user?.role === 'student' || user?.role === 'instructor';
       if (open || can('courses', 'view')) loadCourseOfferings();
       if (open || can('registrations', 'view')) loadStudentProfiles();
       if (open || can('results', 'view')) {

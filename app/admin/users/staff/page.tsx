@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/shared/password-input';
 import { Badge } from '@/components/ui/badge';
 import {
   Table,
@@ -573,11 +574,11 @@ export default function AdminStaffPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label>Custom Password</Label>
-                      <Input type="password" value={form.password} onChange={e => setForm({...form, password: e.target.value})} />
+                      <PasswordInput value={form.password} onChange={e => setForm({...form, password: e.target.value})} />
                     </div>
                     <div className="space-y-2">
                       <Label>Confirm Password</Label>
-                      <Input type="password" value={form.password_confirmation} onChange={e => setForm({...form, password_confirmation: e.target.value})} />
+                      <PasswordInput value={form.password_confirmation} onChange={e => setForm({...form, password_confirmation: e.target.value})} />
                     </div>
                   </div>
                   <PasswordPolicy />
@@ -655,11 +656,11 @@ export default function AdminStaffPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label>New Password</Label>
-                      <Input type="password" value={form.password} onChange={e => setForm({...form, password: e.target.value})} />
+                      <PasswordInput value={form.password} onChange={e => setForm({...form, password: e.target.value})} />
                     </div>
                     <div className="space-y-2">
                       <Label>Confirm Password</Label>
-                      <Input type="password" value={form.password_confirmation} onChange={e => setForm({...form, password_confirmation: e.target.value})} />
+                      <PasswordInput value={form.password_confirmation} onChange={e => setForm({...form, password_confirmation: e.target.value})} />
                     </div>
                   </div>
                   <PasswordPolicy />

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/shared/password-input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -205,22 +205,22 @@ export default function InstructorSettingsPage() {
           <form onSubmit={handlePasswordSubmit} className="space-y-4 max-w-md">
             <div className="space-y-2">
               <Label htmlFor="current">Current Password</Label>
-              <Input 
-                id="current" type="password" required 
+              <PasswordInput
+                id="current"  required 
                 value={passwords.current} onChange={e => setPasswords({...passwords, current: e.target.value})}
               />
             </div>
             <div className="space-y-2">
               <Label htmlFor="new">New Password</Label>
-              <Input 
-                id="new" type="password" required minLength={8}
+              <PasswordInput
+                id="new"  required minLength={8}
                 value={passwords.new} onChange={e => setPasswords({...passwords, new: e.target.value})}
               />
             </div>
             <div className="space-y-2">
               <Label htmlFor="confirm">Confirm New Password</Label>
-              <Input 
-                id="confirm" type="password" required minLength={8}
+              <PasswordInput
+                id="confirm"  required minLength={8}
                 value={passwords.confirm} onChange={e => setPasswords({...passwords, confirm: e.target.value})}
               />
             </div>
@@ -310,8 +310,8 @@ export default function InstructorSettingsPage() {
               <form onSubmit={handleDeleteAccount} className="space-y-4 pt-4">
                 <div className="space-y-2">
                   <Label htmlFor="delete-password">Please type your password to confirm:</Label>
-                  <Input 
-                    id="delete-password" type="password" required 
+                  <PasswordInput
+                    id="delete-password"  required 
                     value={deletePassword} onChange={e => setDeletePassword(e.target.value)}
                   />
                 </div>

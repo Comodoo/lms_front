@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { TablePagination, usePagination } from '@/components/shared/table-pagination';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -52,7 +53,10 @@ export default function AdminResultsPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [programFilter, setProgramFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [academicYearFilter, setAcademicYearFilter] = useState<string>('2024/2025');
+  const [academicYearFilter, setAcademicYearFilter] = useState<string>('all');
+  const [yearFilter, setYearFilter] = useState<string>('all');
+  const [semesterFilter, setSemesterFilter] = useState<string>('all');
+  const [courseFilter, setCourseFilter] = useState<string>('all');
   const [minGpa, setMinGpa] = useState<number>(2.0);
   const [minGpaInput, setMinGpaInput] = useState<string>('2.0');
 
@@ -94,7 +98,9 @@ export default function AdminResultsPage() {
 
   // Dynamically enrich students with their results from context
   const enrichedStudents = rawProfiles.map(student => {
-    const studentResults = rawResults.filter(r => String(r.studentProfileId) === String(student.id));
+    // Results are keyed by the student's user id; fall back to the profile id when there is none.
+    const studentKey = String((student as any).userId || student.id);
+    const studentResults = rawResults.filter(r => String(r.studentProfileId) === studentKey);
     
     let totalCredits = 0;
     let totalPoints = 0;
@@ -127,12 +133,48 @@ export default function AdminResultsPage() {
     if (programFilter !== 'all' && s.programId !== programFilter) {
       return false;
     }
+    if (yearFilter !== 'all' && String(s.currentYear) !== yearFilter) return false;
+    if (semesterFilter !== 'all' && String(s.currentSemester) !== semesterFilter) return false;
+    if (courseFilter !== 'all' && !s.studentResults.some((r: any) => (r.courseCode || r.courseName) === courseFilter)) return false;
+    if (academicYearFilter !== 'all' && !s.studentResults.some((r: any) => r.academicYear === academicYearFilter)) return false;
     if (statusFilter === 'continue' && s.cgpa < minGpa) return false;
     if (statusFilter === 'discontinue' && s.cgpa >= minGpa) return false;
-    
-    // Academic Year filtering logic could be added here if needed
+
     return true;
   });
+
+  const pagination = usePagination(filteredStudents, [searchTerm, programFilter, yearFilter, semesterFilter, courseFilter, academicYearFilter, statusFilter]);
+  const submittedPagination = usePagination(rawResults.filter(r => r.status === 'submitted'), [rawResults.length]);
+
+  // Filter options come from the data, so they always match what exists.
+  const programOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    rawProfiles.forEach(p => p.programId && m.set(p.programId, p.programName));
+    return Array.from(m.entries());
+  }, [rawProfiles]);
+  const yearOptions = useMemo(
+    () => Array.from(new Set(rawProfiles.map(p => p.currentYear))).sort((a, b) => a - b),
+    [rawProfiles]
+  );
+  const courseOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    rawResults.forEach((r: any) => m.set(r.courseCode || r.courseName, `${r.courseCode ? r.courseCode + ' — ' : ''}${r.courseName}`));
+    return Array.from(m.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [rawResults]);
+  const academicYearOptions = useMemo(
+    () => Array.from(new Set(rawResults.map((r: any) => r.academicYear).filter(Boolean))).sort().reverse() as string[],
+    [rawResults]
+  );
+  const hasFilters = [programFilter, yearFilter, semesterFilter, courseFilter, academicYearFilter, statusFilter].some(v => v !== 'all') || !!searchTerm;
+  const clearFilters = () => {
+    setSearchTerm('');
+    setProgramFilter('all');
+    setYearFilter('all');
+    setSemesterFilter('all');
+    setCourseFilter('all');
+    setAcademicYearFilter('all');
+    setStatusFilter('all');
+  };
 
   const getContinuationStatus = (cgpa: number, status: string) => {
     if (status === 'graduated') {
@@ -183,7 +225,7 @@ export default function AdminResultsPage() {
   const submittedCount = submittedResults.length;
 
   const getStudentForResult = (r: any) =>
-    rawProfiles.find(s => String(s.id) === String(r.studentProfileId));
+    rawProfiles.find(s => String((s as any).userId || s.id) === String(r.studentProfileId));
 
   const handlePublish = async (result: any) => {
     // Guarded, not just hidden: the button is behind `can('results','publish')`
@@ -347,40 +389,65 @@ export default function AdminResultsPage() {
 
       {/* Filters */}
       <Card className="mb-6">
-        <CardContent className="pt-6">
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                placeholder="Search by name, reg number, or program..."
-                value={searchTerm || ''}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-muted-foreground" />
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Filter by status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="continue">Good Standing</SelectItem>
-                  <SelectItem value="discontinue">Discontinued</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={academicYearFilter} onValueChange={setAcademicYearFilter}>
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Academic Year" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="2025/2026">2025/2026</SelectItem>
-                  <SelectItem value="2024/2025">2024/2025</SelectItem>
-                  <SelectItem value="2023/2024">2023/2024</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+        <CardContent className="pt-6 space-y-4">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              placeholder="Search by name, reg number, or program..."
+              value={searchTerm || ''}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+            <Select value={programFilter} onValueChange={setProgramFilter}>
+              <SelectTrigger><SelectValue placeholder="Program" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All programs</SelectItem>
+                {programOptions.map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={yearFilter} onValueChange={setYearFilter}>
+              <SelectTrigger><SelectValue placeholder="Year" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All years</SelectItem>
+                {yearOptions.map(y => <SelectItem key={y} value={String(y)}>Year {y}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={semesterFilter} onValueChange={setSemesterFilter}>
+              <SelectTrigger><SelectValue placeholder="Semester" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All semesters</SelectItem>
+                <SelectItem value="first">Semester 1</SelectItem>
+                <SelectItem value="second">Semester 2</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={courseFilter} onValueChange={setCourseFilter}>
+              <SelectTrigger><SelectValue placeholder="Course" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All courses</SelectItem>
+                {courseOptions.map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={academicYearFilter} onValueChange={setAcademicYearFilter}>
+              <SelectTrigger><SelectValue placeholder="Academic year" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All academic years</SelectItem>
+                {academicYearOptions.map(y => <SelectItem key={y} value={y}>{y}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger><SelectValue placeholder="Standing" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All standings</SelectItem>
+                <SelectItem value="continue">Good Standing</SelectItem>
+                <SelectItem value="discontinue">Discontinued</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex items-center justify-between text-sm text-muted-foreground">
+            <span className="flex items-center gap-1.5"><Filter className="w-4 h-4" /> {filteredStudents.length} of {enrichedStudents.length} students</span>
+            {hasFilters && <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>}
           </div>
         </CardContent>
       </Card>
@@ -413,12 +480,12 @@ export default function AdminResultsPage() {
             <TableBody>
               {filteredStudents.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={10} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={11} className="text-center py-8 text-muted-foreground">
                     No students found
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredStudents.map((student) => {
+                pagination.pageItems.map((student) => {
                   const continuationStatus = getContinuationStatus(student.cgpa || 0, student.status);
                   const StatusIcon = continuationStatus.icon;
                   const latestGPA = getStudentLatestGPA(student.id);
@@ -465,6 +532,15 @@ export default function AdminResultsPage() {
               )}
             </TableBody>
           </Table>
+          <TablePagination
+            page={pagination.page}
+            pageSize={pagination.pageSize}
+            totalPages={pagination.totalPages}
+            start={pagination.start}
+            total={filteredStudents.length}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+          />
         </CardContent>
       </Card>
 
@@ -518,7 +594,7 @@ export default function AdminResultsPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {submittedResults.map((result) => {
+                    {submittedPagination.pageItems.map((result) => {
                       const student = getStudentForResult(result);
                       return (
                         <TableRow key={result.id}>
@@ -582,6 +658,15 @@ export default function AdminResultsPage() {
                   </TableBody>
                 </Table>
               )}
+              <TablePagination
+                page={submittedPagination.page}
+                pageSize={submittedPagination.pageSize}
+                totalPages={submittedPagination.totalPages}
+                start={submittedPagination.start}
+                total={submittedResults.length}
+                onPageChange={submittedPagination.setPage}
+                onPageSizeChange={submittedPagination.setPageSize}
+              />
             </CardContent>
           </Card>
         </TabsContent>

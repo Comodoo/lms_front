@@ -63,7 +63,11 @@ export function RegistrationProvider({ children }: { children: React.ReactNode }
     if (canLoad) {
       loadPrograms();
       loadDepartments();
-      loadRegistrations();
+      // Staff accounts only get this list when a role grants registrations.view.
+      const role = auth?.user?.role;
+      if (role === 'student' || role === 'instructor' || role === 'admin' || auth?.can?.('registrations', 'view')) {
+        loadRegistrations();
+      }
     }
   }, [canLoad]);
 

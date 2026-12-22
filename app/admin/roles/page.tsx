@@ -160,9 +160,13 @@ export default function AdminRolesPage() {
     });
   };
 
-  const revokeModule = (module: string, actions: { action: string }[]) => {
+  /** Nothing granted in this module -> grant every action; otherwise revoke them all. */
+  const toggleModuleAll = (module: string, actions: { action: string }[]) => {
     const codes = actions.map((a) => `${module}.${a.action}`);
-    setMatrixCodes((prev) => prev.filter((c) => !codes.includes(c)));
+    setMatrixCodes((prev) => {
+      const hasAny = codes.some((c) => prev.includes(c));
+      return hasAny ? prev.filter((c) => !codes.includes(c)) : [...prev, ...codes];
+    });
     setMatrixDirty(true);
   };
 
@@ -381,9 +385,15 @@ export default function AdminRolesPage() {
                             <span className="text-xs text-muted-foreground w-12 text-right">{granted} / {total}</span>
                           </div>
                           <div className="w-[140px] flex justify-end">
-                            <Button size="sm" variant="outline" className="rounded-full text-red-600 border-red-200 hover:bg-red-50" onClick={() => revokeModule(module, actions)}>
-                              Revoke all
-                            </Button>
+                            {granted === 0 ? (
+                              <Button size="sm" variant="outline" className="rounded-full text-green-700 border-green-200 hover:bg-green-50" disabled={!can('roles', 'update')} onClick={() => toggleModuleAll(module, actions)}>
+                                Grant all
+                              </Button>
+                            ) : (
+                              <Button size="sm" variant="outline" className="rounded-full text-red-600 border-red-200 hover:bg-red-50" disabled={!can('roles', 'update')} onClick={() => toggleModuleAll(module, actions)}>
+                                Revoke all
+                              </Button>
+                            )}
                           </div>
                         </div>
                         {expanded && (
@@ -408,23 +418,23 @@ export default function AdminRolesPage() {
                             })}
                           </div>
                         )}
-                      <div className="py-3 flex items-center justify-between px-4 border-t">
-                        <div className="text-sm text-muted-foreground">
-                          Showing {permissionGroups.length ? (matrixPage - 1) * MATRIX_PER_PAGE + 1 : 0} to {Math.min(matrixPage * MATRIX_PER_PAGE, permissionGroups.length)} of {permissionGroups.length} modules
-                        </div>
-                        <Pagination className="justify-end mx-0 w-auto">
-                          <PaginationContent>
-                            <PaginationItem><PaginationPrevious onClick={() => setMatrixPage((p) => Math.max(1, p - 1))} className={matrixPage === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"} /></PaginationItem>
-                            {Array.from({ length: matrixTotalPages }).map((_, i) => (
-                              <PaginationItem key={i}><PaginationLink onClick={() => setMatrixPage(i + 1)} isActive={matrixPage === i + 1} className="cursor-pointer">{i + 1}</PaginationLink></PaginationItem>
-                            ))}
-                            <PaginationItem><PaginationNext onClick={() => setMatrixPage((p) => Math.min(matrixTotalPages, p + 1))} className={matrixPage >= matrixTotalPages ? "pointer-events-none opacity-50" : "cursor-pointer"} /></PaginationItem>
-                          </PaginationContent>
-                        </Pagination>
-                      </div>
                       </div>
                     );
                   })}
+                    <div className="py-3 flex items-center justify-between px-4 border-t">
+                      <div className="text-sm text-muted-foreground">
+                        Showing {permissionGroups.length ? (matrixPage - 1) * MATRIX_PER_PAGE + 1 : 0} to {Math.min(matrixPage * MATRIX_PER_PAGE, permissionGroups.length)} of {permissionGroups.length} modules
+                      </div>
+                      <Pagination className="justify-end mx-0 w-auto">
+                        <PaginationContent>
+                          <PaginationItem><PaginationPrevious onClick={() => setMatrixPage((p) => Math.max(1, p - 1))} className={matrixPage === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"} /></PaginationItem>
+                          {Array.from({ length: matrixTotalPages }).map((_, i) => (
+                            <PaginationItem key={i}><PaginationLink onClick={() => setMatrixPage(i + 1)} isActive={matrixPage === i + 1} className="cursor-pointer">{i + 1}</PaginationLink></PaginationItem>
+                          ))}
+                          <PaginationItem><PaginationNext onClick={() => setMatrixPage((p) => Math.min(matrixTotalPages, p + 1))} className={matrixPage >= matrixTotalPages ? "pointer-events-none opacity-50" : "cursor-pointer"} /></PaginationItem>
+                        </PaginationContent>
+                      </Pagination>
+                    </div>
                 </div>
               )}
             </CardContent>

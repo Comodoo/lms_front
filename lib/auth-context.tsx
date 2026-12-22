@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { authApi } from './api';
 import { generateId } from './sample-data';
 
@@ -600,6 +600,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
   }, [state.user]);
+
+  // Roles and permissions can change while someone is signed in. Pick the change up when
+  // they come back to the tab (at most once a minute) instead of only at the next login.
+  const lastRefresh = useRef(0);
+  useEffect(() => {
+    if (!state.user) return;
+    const onFocus = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastRefresh.current < 60_000) return;
+      lastRefresh.current = Date.now();
+      refreshProfile();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [state.user, refreshProfile]);
 
   return (
     <AuthContext.Provider

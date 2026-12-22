@@ -65,7 +65,8 @@ export default function AccountantLayout({ children }: { children: React.ReactNo
         await logout();
     };
 
-    const visibleNavigation = navigation.filter((item) => can(item.module, item.action));
+    // The accountant portal is role-based, not permission-based: the full menu always shows.
+    const visibleNavigation = navigation;
 
     if (!mounted || isLoading) {
         return <AuthLoadingScreen />;

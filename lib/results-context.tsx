@@ -62,7 +62,7 @@ export function ResultsProvider({ children }: { children: React.ReactNode }) {
   const [courseOfferings, setCourseOfferings] = useState<CourseOffering[]>([]);
   const [studentProfiles, setStudentProfiles] = useState<StudentProfile[]>([]);
   const [loading, setLoading] = useState(false);
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, can } = useAuth();
   // A student on the default password is locked out of the API until they change it,
   // so wait for that instead of firing requests the server must refuse.
   const canLoad = isAuthenticated && !user?.mustChangePassword;
@@ -70,10 +70,14 @@ export function ResultsProvider({ children }: { children: React.ReactNode }) {
   // Load initial data
   useEffect(() => {
     if (canLoad) {
-      loadCourseOfferings();
-      loadStudentProfiles();
-      loadExamResults();
-      loadSemesterResults();
+      // Students and instructors are scoped server-side; other staff need the matching permission.
+      const open = user?.role === 'student' || user?.role === 'instructor' || user?.role === 'admin';
+      if (open || can('courses', 'view')) loadCourseOfferings();
+      if (open || can('registrations', 'view')) loadStudentProfiles();
+      if (open || can('results', 'view')) {
+        loadExamResults();
+        loadSemesterResults();
+      }
     }
   }, [canLoad]);
 
@@ -120,13 +124,13 @@ export function ResultsProvider({ children }: { children: React.ReactNode }) {
         department: reg.department || 'N/A',
         intake: reg.intake || 'Main Intake',
         studyMode: reg.studyMode || 'full_time',
-        currentYear: 1,
-        currentSemester: 'first',
-        currentAcademicYear: '2025/2026',
+        currentYear: Number(reg.current_year) || 1,
+        currentSemester: Number(reg.current_semester) === 2 ? 'second' : 'first',
+        currentAcademicYear: reg.academic_year || '',
         gpa: 0.0,
         cgpa: 0.0,
         totalCreditsEarned: 0,
-        status: 'active',
+        status: reg.student_status === 'graduated' ? 'graduated' : reg.student_status === 'discontinued' ? 'withdrawn' : 'active',
         createdAt: new Date(reg.createdAt || Date.now()),
         updatedAt: new Date(reg.updatedAt || Date.now()),
         // Add name fields since Student Registry page needs to display them
@@ -255,7 +259,10 @@ export function ResultsProvider({ children }: { children: React.ReactNode }) {
     let filtered = examResults;
     
     if (filters?.studentProfileId) {
-      filtered = filtered.filter(r => r.studentProfileId === filters.studentProfileId);
+      // Results carry the student's user id; callers pass the profile (registration) id.
+      const profile = studentProfiles.find(p => p.id === filters.studentProfileId);
+      const key = String(profile?.userId || filters.studentProfileId);
+      filtered = filtered.filter(r => String(r.studentProfileId) === key);
     }
     if (filters?.academicYear) {
       filtered = filtered.filter(r => r.academicYear === filters.academicYear);

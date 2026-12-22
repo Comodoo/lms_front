@@ -24,6 +24,7 @@ import {
   Menu,
   Settings,
   User,
+  Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -32,13 +33,15 @@ import { useEffect, useState } from 'react';
 const navigation = [
   { name: 'Dashboard', href: '/instructor', icon: LayoutDashboard, module: 'dashboard', action: 'view' },
   { name: 'My Courses', href: '/instructor/courses', icon: GraduationCap, module: 'courses', action: 'view' },
+  { name: 'Students', href: '/instructor/students', icon: Users, module: 'students', action: 'view' },
   { name: 'Results', href: '/instructor/results', icon: FileText, module: 'results', action: 'view' },
+  { name: 'Settings', href: '/instructor/settings', icon: Settings, module: 'settings', action: 'view' },
 ] as const;
 
 export default function InstructorLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, logout, can, isAuthenticated, isLoading, canAccessInstructorRoutes } = useAuth();
+  const { user, logout, isAuthenticated, isLoading, canAccessInstructorRoutes } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -62,7 +65,8 @@ export default function InstructorLayout({ children }: { children: React.ReactNo
     await logout();
   };
 
-  const visibleNavigation = navigation.filter((item) => can(item.module, item.action));
+  // The instructor portal is role-based, not permission-based: every instructor sees the full menu.
+  const visibleNavigation = navigation;
 
   const isActivePath = (href: string) => {
     if (href === '/instructor') return pathname === '/instructor';

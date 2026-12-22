@@ -39,6 +39,10 @@ export interface StudentRegistration {
   userId: string;
   registrationNumber?: string; // Supplied at import, or assigned on approval
   collegeExamNumber?: string; // The college's own examination number
+  currentYear?: number; // Year of study (1, 2, 3...)
+  currentSemester?: number; // 1 or 2
+  academicYear?: string;
+  studentStatus?: string; // active | deferred | repeating | graduated | discontinued
 
   // Personal Information
   firstName: string;

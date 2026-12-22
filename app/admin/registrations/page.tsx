@@ -41,6 +41,7 @@ import {
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { apiClient, type BulkActionResult } from '@/lib/api-client';
+import { IMPORT_COLUMNS } from '@/lib/registration-import';
 import { useAuth } from '@/lib/auth-context';
 import type { StudentRegistration } from '@/lib/college-types';
 import {
@@ -116,6 +117,10 @@ function RegistrationsContent() {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get('status') || 'all');
+  const [programFilter, setProgramFilter] = useState('all');
+  const [intakeFilter, setIntakeFilter] = useState('all');
+  const [yearFilter, setYearFilter] = useState('all');
+  const [semesterFilter, setSemesterFilter] = useState('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const [confirm, setConfirm] = useState<{ action: BulkAction; ids: string[] } | null>(null);
@@ -158,14 +163,37 @@ function RegistrationsContent() {
     const term = searchTerm.trim().toLowerCase();
     return registrations.filter((r) => {
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
+      if (programFilter !== 'all' && String(r.programId ?? '') !== programFilter) return false;
+      if (intakeFilter !== 'all' && (r.intake || '') !== intakeFilter) return false;
+      if (yearFilter !== 'all' && String(r.currentYear ?? '') !== yearFilter) return false;
+      if (semesterFilter !== 'all' && String(r.currentSemester ?? '') !== semesterFilter) return false;
       if (!term) return true;
       return [r.firstName, r.lastName, r.email, r.nationalId, r.registrationNumber, r.collegeExamNumber].some((v) =>
         (v ?? '').toString().toLowerCase().includes(term)
       );
     });
-  }, [registrations, searchTerm, statusFilter]);
+  }, [registrations, searchTerm, statusFilter, programFilter, intakeFilter, yearFilter, semesterFilter]);
 
-  const pagination = usePagination(filteredRegistrations, [searchTerm, statusFilter]);
+  // Filter options come from the data, so a new intake appears as soon as students exist in it.
+  const intakeOptions = useMemo(
+    () => Array.from(new Set(registrations.map((r) => r.intake).filter(Boolean) as string[])).sort(),
+    [registrations]
+  );
+  const yearOptions = useMemo(
+    () => Array.from(new Set(registrations.map((r) => r.currentYear).filter(Boolean) as number[])).sort((a, b) => a - b),
+    [registrations]
+  );
+  const hasLevelFilters = [programFilter, intakeFilter, yearFilter, semesterFilter].some((v) => v !== 'all');
+  const clearFilters = () => {
+    setProgramFilter('all');
+    setIntakeFilter('all');
+    setYearFilter('all');
+    setSemesterFilter('all');
+    setStatusFilter('all');
+    setSearchTerm('');
+  };
+
+  const pagination = usePagination(filteredRegistrations, [searchTerm, statusFilter, programFilter, intakeFilter, yearFilter, semesterFilter]);
   const pageRows = pagination.pageItems;
 
   const count = (status: string) => registrations.filter((r) => r.status === status).length;
@@ -261,6 +289,8 @@ function RegistrationsContent() {
       'National ID': r.nationalId ?? '',
       'Program': r.programName ?? '',
       'Intake': r.intake ?? '',
+      'Year': r.currentYear ?? '',
+      'Semester': r.currentSemester ?? '',
       'Status': statusLabel(r.status),
       'Submitted At': r.submittedAt ? new Date(r.submittedAt).toLocaleString() : '',
     }));
@@ -268,10 +298,27 @@ function RegistrationsContent() {
 
   const handleExportExcel = () => {
     const ws = XLSX.utils.json_to_sheet(getExportData());
-    ws['!cols'] = Array(12).fill({ wch: 20 });
+    ws['!cols'] = Array(14).fill({ wch: 20 });
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Registrations');
     XLSX.writeFile(wb, `Student_Registrations_${new Date().toISOString().split('T')[0]}.xlsx`);
+  };
+
+  /** Same columns as the import template, so the file can be edited and uploaded again. */
+  const handleExportTemplateFormat = () => {
+    const rows = filteredRegistrations.map((r) => {
+      const row: Record<string, string | number> = {};
+      IMPORT_COLUMNS.forEach((c) => {
+        const raw = c.key === 'program' ? r.programName : (r as any)[c.key];
+        row[c.header] = raw instanceof Date ? raw.toISOString().slice(0, 10) : (raw ?? '');
+      });
+      return row;
+    });
+    const ws = XLSX.utils.json_to_sheet(rows, { header: IMPORT_COLUMNS.map((c) => c.header) });
+    ws['!cols'] = IMPORT_COLUMNS.map((c) => ({ wch: Math.max(c.header.length, 14) + 4 }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Students');
+    XLSX.writeFile(wb, `Students_import_format_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
   const handleExportCSV = () => {
@@ -414,10 +461,48 @@ function RegistrationsContent() {
                 <DropdownMenuLabel>Choose Format</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleExportExcel}>Export as Excel (.xlsx)</DropdownMenuItem>
+                <DropdownMenuItem onClick={handleExportTemplateFormat}>Export in import-template format</DropdownMenuItem>
                 <DropdownMenuItem onClick={handleExportCSV}>Export as CSV</DropdownMenuItem>
                 <DropdownMenuItem onClick={handleExportPDF}>Export as PDF</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-5">
+            <Select value={programFilter} onValueChange={setProgramFilter}>
+              <SelectTrigger><SelectValue placeholder="Program" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All programs</SelectItem>
+                {programs.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={intakeFilter} onValueChange={setIntakeFilter}>
+              <SelectTrigger><SelectValue placeholder="Intake" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All intakes</SelectItem>
+                {intakeOptions.map((i) => <SelectItem key={i} value={i}>{i}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={yearFilter} onValueChange={setYearFilter}>
+              <SelectTrigger><SelectValue placeholder="Year" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All years</SelectItem>
+                {yearOptions.map((y) => <SelectItem key={y} value={String(y)}>Year {y}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={semesterFilter} onValueChange={setSemesterFilter}>
+              <SelectTrigger><SelectValue placeholder="Semester" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All semesters</SelectItem>
+                <SelectItem value="1">Semester 1</SelectItem>
+                <SelectItem value="2">Semester 2</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+              <span>{filteredRegistrations.length} of {registrations.length}</span>
+              {(hasLevelFilters || statusFilter !== 'all' || searchTerm) && (
+                <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>
+              )}
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -483,6 +568,7 @@ function RegistrationsContent() {
                 <TableHead>Name</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead>Program</TableHead>
+                <TableHead>Intake / Level</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Reg. No.</TableHead>
                 <TableHead>Exam No.</TableHead>
@@ -492,7 +578,7 @@ function RegistrationsContent() {
             <TableBody>
               {filteredRegistrations.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
                     {loading ? 'Loading...' : 'No registrations found'}
                   </TableCell>
                 </TableRow>
@@ -512,6 +598,10 @@ function RegistrationsContent() {
                       </TableCell>
                       <TableCell>{registration.email || dash}</TableCell>
                       <TableCell>{registration.programName || dash}</TableCell>
+                      <TableCell className="text-sm">
+                        {registration.intake || dash}
+                        {registration.currentYear ? <div className="text-xs text-muted-foreground">Year {registration.currentYear} · Sem {registration.currentSemester ?? 1}</div> : null}
+                      </TableCell>
                       <TableCell>
                         <div className="flex flex-col items-start gap-1">
                           {getStatusBadge(registration.status)}

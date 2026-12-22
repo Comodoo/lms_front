@@ -341,6 +341,10 @@ export async function getRegistrations(status?: string, options?: { includeDraft
     guardianAddress: reg.guardian_address,
     registrationNumber: reg.registration_number,
     collegeExamNumber: reg.college_exam_number,
+    currentYear: reg.current_year,
+    currentSemester: reg.current_semester,
+    academicYear: reg.academic_year,
+    studentStatus: reg.student_status,
     submittedAt: reg.submitted_at,
     approvedAt: reg.approved_at,
     academicQualifications: reg.academic_qualifications?.map((q: any) => ({
@@ -376,6 +380,10 @@ export async function getRegistration(id: number | string) {
     guardianAddress: reg.guardian_address,
     registrationNumber: reg.registration_number,
     collegeExamNumber: reg.college_exam_number,
+    currentYear: reg.current_year,
+    currentSemester: reg.current_semester,
+    academicYear: reg.academic_year,
+    studentStatus: reg.student_status,
     submittedAt: reg.submitted_at,
     approvedAt: reg.approved_at,
     academicQualifications: reg.academic_qualifications?.map((q: any) => ({

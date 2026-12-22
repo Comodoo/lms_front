@@ -22,7 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Search, Filter, MoreVertical, Edit, Trash2, UserPlus, Eye, CheckCircle, XCircle, Key } from 'lucide-react';
+import { Search, Filter, MoreVertical, Edit, Trash2, UserPlus, Eye, CheckCircle, XCircle, Key, Download } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { DEFAULT_STUDENT_PASSWORD } from '@/lib/registration-status';
 import { getStudents, resetStudentPassword } from '@/lib/api-client';
@@ -30,6 +30,7 @@ import { registrationsApi } from '@/lib/api';
 import { TablePagination, usePagination } from '@/components/shared/table-pagination';
 import { useToast } from '@/components/ui/use-toast';
 import Swal from 'sweetalert2';
+import * as XLSX from 'xlsx';
 
 export default function AdminStudentsPage() {
   const router = useRouter();
@@ -44,6 +45,8 @@ export default function AdminStudentsPage() {
   const [departmentFilter, setDepartmentFilter] = useState('All');
   const [programFilter, setProgramFilter] = useState('All');
   const [yearFilter, setYearFilter] = useState('All');
+  const [intakeFilter, setIntakeFilter] = useState('All');
+  const [semesterFilter, setSemesterFilter] = useState('All');
 
   useEffect(() => {
     setMounted(true);
@@ -67,7 +70,8 @@ export default function AdminStudentsPage() {
         department: s.department || 'N/A',
         intake: s.intake || 'Main Intake',
         studyMode: s.study_mode || 'full_time',
-        currentYear: s.year || 1,
+        currentYear: s.current_year || 1,
+        currentSemester: s.current_semester || 1,
         status: s.registration_status === 'approved'
           ? 'active'
           : (s.registration_status || 'registered'),
@@ -150,15 +154,39 @@ export default function AdminStudentsPage() {
     const matchesProgram = programFilter === 'All' || s.programName === programFilter;
     const matchesYear = yearFilter === 'All' || `Year ${s.currentYear}` === yearFilter;
     
-    return matchesSearch && matchesDepartment && matchesProgram && matchesYear;
+    const matchesIntake = intakeFilter === 'All' || s.intake === intakeFilter;
+    const matchesSemester = semesterFilter === 'All' || `Semester ${s.currentSemester}` === semesterFilter;
+
+    return matchesSearch && matchesDepartment && matchesProgram && matchesYear && matchesIntake && matchesSemester;
   });
 
-  const pagination = usePagination(filteredStudents, [searchTerm, departmentFilter, programFilter, yearFilter]);
+  const pagination = usePagination(filteredStudents, [searchTerm, departmentFilter, programFilter, yearFilter, intakeFilter, semesterFilter]);
 
   // Extract unique values for filters
   const departments = ['All', ...Array.from(new Set(students.map(s => s.department).filter(Boolean)))];
   const programs = ['All', ...Array.from(new Set(students.map(s => s.programName).filter(Boolean)))];
-  const years = ['All', ...Array.from(new Set(students.map(s => `Year ${s.currentYear}`)))];
+  const years = ['All', ...Array.from(new Set(students.map(s => `Year ${s.currentYear}`)))].sort();
+  const intakes = ['All', ...Array.from(new Set(students.map(s => s.intake).filter((i: string) => i && i !== 'Main Intake')))];
+
+  const exportStudents = () => {
+    const rows = filteredStudents.map(s => ({
+      'Registration No.': s.registrationNumber,
+      'First Name': s.firstName ?? '',
+      'Last Name': s.lastName ?? '',
+      'Email': s.email ?? '',
+      'Course': s.programName,
+      'Department': s.department,
+      'Intake': s.intake,
+      'Year': s.currentYear,
+      'Semester': s.currentSemester,
+      'Status': s.status,
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = Array(10).fill({ wch: 20 });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Students');
+    XLSX.writeFile(wb, `Students_${new Date().toISOString().split('T')[0]}.xlsx`);
+  };
 
   if (!mounted) return null;
 
@@ -208,6 +236,26 @@ export default function AdminStudentsPage() {
               >
                 {years.map(y => <option key={y} value={y}>{y === 'All' ? 'All Years' : y}</option>)}
               </select>
+
+              <select
+                className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
+                value={semesterFilter}
+                onChange={(e) => setSemesterFilter(e.target.value)}
+              >
+                {['All', 'Semester 1', 'Semester 2'].map(v => <option key={v} value={v}>{v === 'All' ? 'All Semesters' : v}</option>)}
+              </select>
+
+              <select
+                className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
+                value={intakeFilter}
+                onChange={(e) => setIntakeFilter(e.target.value)}
+              >
+                {intakes.map(i => <option key={i} value={i}>{i === 'All' ? 'All Intakes' : i}</option>)}
+              </select>
+
+              <Button variant="outline" onClick={exportStudents} disabled={filteredStudents.length === 0}>
+                <Download className="w-4 h-4 mr-2" /> Export
+              </Button>
             </div>
           </div>
         </CardContent>
@@ -222,7 +270,7 @@ export default function AdminStudentsPage() {
                 <TableHead>Student Name</TableHead>
                 <TableHead>Department</TableHead>
                 <TableHead>Course</TableHead>
-                <TableHead>Year</TableHead>
+                <TableHead>Year / Sem</TableHead>
                 <TableHead>Intake</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -248,7 +296,7 @@ export default function AdminStudentsPage() {
                     <TableCell>{student.firstName} {student.lastName}</TableCell>
                     <TableCell>{student.department}</TableCell>
                     <TableCell>{student.programName}</TableCell>
-                    <TableCell>Year {student.currentYear}</TableCell>
+                    <TableCell>Year {student.currentYear} · Sem {student.currentSemester}</TableCell>
                     <TableCell>{student.intake}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1.5">

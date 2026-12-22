@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/shared/password-input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { User, Lock, CheckCircle, AlertCircle, Save } from 'lucide-react';
@@ -148,15 +149,15 @@ export default function AccountantSettingsPage() {
             <CardContent className="space-y-4">
               <div className="space-y-2 max-w-md">
                 <Label htmlFor="current">Current Password</Label>
-                <Input id="current" type="password" autoComplete="current-password" value={passwords.currentPassword} onChange={(e) => setPasswords({ ...passwords, currentPassword: e.target.value })} />
+                <PasswordInput id="current" autoComplete="current-password" value={passwords.currentPassword} onChange={(e) => setPasswords({ ...passwords, currentPassword: e.target.value })} />
               </div>
               <div className="space-y-2 max-w-md">
                 <Label htmlFor="new">New Password</Label>
-                <Input id="new" type="password" autoComplete="new-password" value={passwords.newPassword} onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })} />
+                <PasswordInput id="new" autoComplete="new-password" value={passwords.newPassword} onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })} />
               </div>
               <div className="space-y-2 max-w-md">
                 <Label htmlFor="confirm">Confirm New Password</Label>
-                <Input id="confirm" type="password" autoComplete="new-password" value={passwords.confirmPassword} onChange={(e) => setPasswords({ ...passwords, confirmPassword: e.target.value })} />
+                <PasswordInput id="confirm" autoComplete="new-password" value={passwords.confirmPassword} onChange={(e) => setPasswords({ ...passwords, confirmPassword: e.target.value })} />
               </div>
             </CardContent>
           </Card>

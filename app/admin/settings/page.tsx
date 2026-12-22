@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/shared/password-input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -379,9 +380,8 @@ export default function AdminSettingsPage() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="smtpPassword">Password</Label>
-                  <Input
+                  <PasswordInput
                     id="smtpPassword"
-                    type="password"
                     value={emailSettings.smtpPassword}
                     onChange={(e) => setEmailSettings({ ...emailSettings, smtpPassword: e.target.value })}
                   />
@@ -489,16 +489,14 @@ export default function AdminSettingsPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label>Consumer Key</Label>
-                    <Input
-                      type="password"
+                    <PasswordInput
                       value={paymentSettings.mpesaConsumerKey}
                       onChange={(e) => setPaymentSettings({ ...paymentSettings, mpesaConsumerKey: e.target.value })}
                     />
                   </div>
                   <div className="space-y-2">
                     <Label>Consumer Secret</Label>
-                    <Input
-                      type="password"
+                    <PasswordInput
                       value={paymentSettings.mpesaConsumerSecret}
                       onChange={(e) => setPaymentSettings({ ...paymentSettings, mpesaConsumerSecret: e.target.value })}
                     />
@@ -537,16 +535,14 @@ export default function AdminSettingsPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label>Publishable Key</Label>
-                    <Input
-                      type="password"
+                    <PasswordInput
                       value={paymentSettings.stripePublicKey}
                       onChange={(e) => setPaymentSettings({ ...paymentSettings, stripePublicKey: e.target.value })}
                     />
                   </div>
                   <div className="space-y-2">
                     <Label>Secret Key</Label>
-                    <Input
-                      type="password"
+                    <PasswordInput
                       value={paymentSettings.stripeSecretKey}
                       onChange={(e) => setPaymentSettings({ ...paymentSettings, stripeSecretKey: e.target.value })}
                     />
@@ -577,16 +573,14 @@ export default function AdminSettingsPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label>Client ID</Label>
-                    <Input
-                      type="password"
+                    <PasswordInput
                       value={paymentSettings.paypalClientId}
                       onChange={(e) => setPaymentSettings({ ...paymentSettings, paypalClientId: e.target.value })}
                     />
                   </div>
                   <div className="space-y-2">
                     <Label>Secret</Label>
-                    <Input
-                      type="password"
+                    <PasswordInput
                       value={paymentSettings.paypalSecret}
                       onChange={(e) => setPaymentSettings({ ...paymentSettings, paypalSecret: e.target.value })}
                     />

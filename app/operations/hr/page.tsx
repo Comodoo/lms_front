@@ -25,7 +25,8 @@ import {
 } from '@/components/ui/table';
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import { hrApi } from '@/lib/api';
-import { Search, Plus, Edit, Eye, Download } from 'lucide-react';
+import { Search, Plus, Edit, Eye, Download, Upload } from 'lucide-react';
+import { useAuth } from '@/lib/auth-context';
 import * as XLSX from 'xlsx';
 import Link from 'next/link';
 
@@ -35,6 +36,7 @@ const typeLabel = (t: string) => t.replace(/_/g, ' ');
 const EMPLOYMENT_STATUSES = ['active', 'on_leave', 'suspended', 'resigned', 'terminated', 'retired'];
 
 export default function HrPage() {
+  const { can } = useAuth();
   const [profiles, setProfiles] = useState<any[]>([]);
   const [meta, setMeta] = useState<any>(null);
   const [departments, setDepartments] = useState<any[]>([]);
@@ -150,6 +152,11 @@ export default function HrPage() {
           <p className="text-muted-foreground">Manage staff HR records.</p>
         </div>
         <div className="flex gap-2">
+          {can('hr', 'create') && (
+            <Button variant="outline" asChild>
+              <Link href="/operations/hr/import"><Upload className="w-4 h-4 mr-2" />Import</Link>
+            </Button>
+          )}
           <Button variant="outline" onClick={exportProfiles}><Download className="w-4 h-4 mr-2" />Export</Button>
           <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Add Profile</Button>
         </div>

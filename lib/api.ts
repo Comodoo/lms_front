@@ -667,7 +667,38 @@ export const inventoryApi = {
 };
 
 // HR API
+export interface HrImportRow {
+  row: number;
+  status: 'new' | 'skipped';
+  name: string;
+  reason?: string;
+  employee_number?: string;
+  position_title?: string;
+  unit?: string | null;
+  employment_type?: string;
+  phone?: string | null;
+  lecturer_accreditation?: string;
+  lecturer_inferred?: boolean;
+  qualification_summary?: string | null;
+}
+
+export interface HrImportResult {
+  dry_run: boolean;
+  created: number;
+  skipped: number;
+  message: string;
+  rows: HrImportRow[];
+}
+
 export const hrApi = {
+  /** dryRun = preview exactly what would be saved, without saving. */
+  async bulkImport(rows: Record<string, unknown>[], dryRun: boolean) {
+    return apiFetch<HrImportResult>('/hr-profiles/bulk-import', {
+      method: 'POST',
+      body: JSON.stringify({ rows, dry_run: dryRun }),
+    });
+  },
+
   async getProfiles(params?: Record<string, any>) {
     return apiFetch(`/hr-profiles${buildQuery(params)}`);
   },

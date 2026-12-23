@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { inventoryApi, hrApi, salaryApi, budgetApi, proposalApi } from '@/lib/api';
+import { inventoryApi, hrApi, salaryApi, budgetApi, proposalApi, paymentsApi } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
 import Link from 'next/link';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 
@@ -16,55 +17,86 @@ export default function OperationsDashboardPage() {
   const [budgetStats, setBudgetStats] = useState<any>(null);
   const [proposalStats, setProposalStats] = useState<any>(null);
 
+  const { can } = useAuth();
+  const [payStats, setPayStats] = useState<any>(null);
+  const canInventory = can('inventory', 'view');
+  const canHr = can('hr', 'view');
+  const canSalary = can('salary_scales', 'view');
+  const canBudget = can('budgets', 'view');
+  const canProposal = can('proposals', 'view');
+  const canPayments = can('fees', 'view') || can('payments', 'view');
+
+  // Each section loads on its own, so one failing/forbidden call never blocks the others.
   useEffect(() => {
-    (async () => {
-      try {
-        const res: any = await inventoryApi.getItems({ per_page: 500 });
-        const items = res.data?.data || [];
-        const counts: any = { total: items.length, available: 0, assigned: 0, under_repair: 0, lost: 0, disposed: 0 };
-        items.forEach((i: any) => { if (counts[i.status] !== undefined) counts[i.status]++; });
-        setStats(counts);
+    const load = async (allowed: boolean, fn: () => Promise<void>) => {
+      if (!allowed) return;
+      try { await fn(); } catch { /* section stays hidden */ }
+    };
 
-        const tRes: any = await inventoryApi.getTransactions({ per_page: 10 });
-        setRecent(tRes.data?.data || []);
+    load(canInventory, async () => {
+      const res: any = await inventoryApi.getItems({ per_page: 500 });
+      const items = res.data?.data || [];
+      const counts: any = { total: items.length, available: 0, assigned: 0, under_repair: 0, lost: 0, disposed: 0 };
+      items.forEach((i: any) => { if (counts[i.status] !== undefined) counts[i.status]++; });
+      setStats(counts);
+      const tRes: any = await inventoryApi.getTransactions({ per_page: 10 });
+      setRecent(tRes.data?.data || []);
+    });
 
-        const hRes: any = await hrApi.getStats();
-        setHrStats(hRes.data);
+    load(canHr, async () => {
+      const hRes: any = await hrApi.getStats();
+      setHrStats(hRes.data);
+    });
 
-        const sRes: any = await salaryApi.getProjection({});
-        setSalaryStats(sRes.data);
+    load(canSalary, async () => {
+      const sRes: any = await salaryApi.getProjection({});
+      setSalaryStats(sRes.data);
+    });
 
-        const bRes: any = await budgetApi.getDepartmentSummary({});
-        const bSummary = bRes.data || [];
-        const totals = bSummary.reduce((acc: any, r: any) => {
-          acc.requested += Number(r.requested || 0);
-          acc.approved += Number(r.approved || 0);
-          acc.spent += Number(r.spent || 0);
-          return acc;
-        }, { requested: 0, approved: 0, spent: 0 });
-        const budgetsRes: any = await budgetApi.getBudgets({ per_page: 500 });
-        const pending = (budgetsRes.data?.data || []).filter((b: any) => b.status === 'submitted' || b.status === 'under_review').length;
-        setBudgetStats({ ...totals, pending, remaining: totals.approved - totals.spent, utilization: totals.approved > 0 ? ((totals.spent / totals.approved) * 100) : 0 });
+    load(canBudget, async () => {
+      const bRes: any = await budgetApi.getDepartmentSummary({});
+      const bSummary = bRes.data || [];
+      const totals = bSummary.reduce((acc: any, r: any) => {
+        acc.requested += Number(r.requested || 0);
+        acc.approved += Number(r.approved || 0);
+        acc.spent += Number(r.spent || 0);
+        return acc;
+      }, { requested: 0, approved: 0, spent: 0 });
+      const budgetsRes: any = await budgetApi.getBudgets({ per_page: 500 });
+      const pending = (budgetsRes.data?.data || []).filter((b: any) => b.status === 'submitted' || b.status === 'under_review').length;
+      setBudgetStats({ ...totals, pending, remaining: totals.approved - totals.spent, utilization: totals.approved > 0 ? ((totals.spent / totals.approved) * 100) : 0 });
+    });
 
-        const propRes: any = await proposalApi.getProposals({ per_page: 500 });
-        const props = propRes.data?.data || [];
-        const delayedActivities = props.reduce((acc: number, p: any) => acc + (p.activities || []).filter((a: any) => a.status === 'delayed').length, 0);
-        const avgProgress = props.length ? props.reduce((acc: number, p: any) => acc + (p.implementation_progress || 0), 0) / props.length : 0;
-        setProposalStats({
-          total: props.length,
-          draft: props.filter((p: any) => p.status === 'draft').length,
-          submitted: props.filter((p: any) => p.status === 'submitted').length,
-          approved: props.filter((p: any) => p.status === 'approved').length,
-          published: props.filter((p: any) => p.status === 'published').length,
-          pending_approval: props.filter((p: any) => p.status === 'submitted' || p.status === 'under_review').length,
-          delayed_activities: delayedActivities,
-          avg_progress: avgProgress,
-        });
-      } catch {
-        // ignore
-      }
-    })();
-  }, []);
+    load(canProposal, async () => {
+      const propRes: any = await proposalApi.getProposals({ per_page: 500 });
+      const props = propRes.data?.data || [];
+      const delayedActivities = props.reduce((acc: number, p: any) => acc + (p.activities || []).filter((a: any) => a.status === 'delayed').length, 0);
+      const avgProgress = props.length ? props.reduce((acc: number, p: any) => acc + (p.implementation_progress || 0), 0) / props.length : 0;
+      setProposalStats({
+        total: props.length,
+        draft: props.filter((p: any) => p.status === 'draft').length,
+        submitted: props.filter((p: any) => p.status === 'submitted').length,
+        approved: props.filter((p: any) => p.status === 'approved').length,
+        published: props.filter((p: any) => p.status === 'published').length,
+        pending_approval: props.filter((p: any) => p.status === 'submitted' || p.status === 'under_review').length,
+        delayed_activities: delayedActivities,
+        avg_progress: avgProgress,
+      });
+    });
+
+    load(canPayments, async () => {
+      const res: any = await paymentsApi.getAll();
+      const list: any[] = res?.data?.data || res?.data || [];
+      const done = list.filter((p: any) => p.status === 'completed');
+      setPayStats({
+        total: list.length,
+        completed: done.length,
+        pending: list.filter((p: any) => p.status === 'pending').length,
+        revenue: done.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0),
+      });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canInventory, canHr, canSalary, canBudget, canProposal, canPayments]);
 
   const cards = [
     { title: 'Total Items', value: stats.total },
@@ -84,6 +116,7 @@ export default function OperationsDashboardPage() {
         </p>
       </div>
 
+      {canInventory && (<>
       <div>
         <h2 className="text-xl font-semibold mb-3">Inventory</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -120,6 +153,19 @@ export default function OperationsDashboardPage() {
           </ResponsiveContainer>
         </CardContent>
       </Card>
+      </>)}
+
+      {payStats && (
+        <div>
+          <h2 className="text-xl font-semibold mb-3">Revenue & Payments</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card><CardHeader><CardTitle>Total Revenue</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">{payStats.revenue.toLocaleString()}</p><p className="text-xs text-muted-foreground">Completed payments (TSH)</p></CardContent></Card>
+            <Card><CardHeader><CardTitle>Completed Payments</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">{payStats.completed}</p></CardContent></Card>
+            <Card><CardHeader><CardTitle>Pending Payments</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">{payStats.pending}</p></CardContent></Card>
+            <Card><CardHeader><CardTitle>All Payments</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">{payStats.total}</p><Link href="/operations/payments" className="text-xs text-primary hover:underline">Open Revenue & Payments</Link></CardContent></Card>
+          </div>
+        </div>
+      )}
 
       {hrStats && (
         <div>
@@ -228,13 +274,16 @@ export default function OperationsDashboardPage() {
         </div>
       )}
 
+      {can('reports', 'operations.view') && (
       <Card>
         <CardHeader><CardTitle>Reports</CardTitle></CardHeader>
         <CardContent>
           <Link href="/operations/reports" className="text-primary hover:underline">Open Operations & Financial Reports</Link>
         </CardContent>
       </Card>
+      )}
 
+      {canInventory && (
       <Card>
         <CardHeader><CardTitle>Recent Inventory Movements</CardTitle></CardHeader>
         <CardContent>
@@ -252,6 +301,7 @@ export default function OperationsDashboardPage() {
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

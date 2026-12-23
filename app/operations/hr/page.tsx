@@ -25,10 +25,13 @@ import {
 } from '@/components/ui/table';
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import { hrApi } from '@/lib/api';
-import { Search, Plus, Edit, Eye } from 'lucide-react';
+import { Search, Plus, Edit, Eye, Download } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import Link from 'next/link';
 
-const EMPLOYMENT_TYPES = ['permanent', 'contract', 'part_time', 'visiting', 'intern', 'other'];
+const EMPLOYMENT_TYPES = ['full_time', 'part_time', 'permanent', 'contract', 'visiting', 'intern', 'other'];
+const LECTURER_LABEL: Record<string, string> = { none: 'Not a lecturer', nactvet: 'NACTVET lecturer', veta: 'VETA lecturer', both: 'NACTVET & VETA' };
+const typeLabel = (t: string) => t.replace(/_/g, ' ');
 const EMPLOYMENT_STATUSES = ['active', 'on_leave', 'suspended', 'resigned', 'terminated', 'retired'];
 
 export default function HrPage() {
@@ -38,16 +41,17 @@ export default function HrPage() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState({ department_id: '', employment_type: '', employment_status: '' });
+  const [filters, setFilters] = useState({ department_id: '', employment_type: '', employment_status: '', lecturer: '', unit: '' });
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<any>(null);
-  const [form, setForm] = useState<any>({
-    user_id: '', employee_number: '', department_id: '', position_title: '',
-    employment_type: 'permanent', date_of_employment: '', contract_start_date: '',
+  const EMPTY_FORM = {
+    user_id: '', first_name: '', last_name: '', phone: '', unit: '', lecturer_accreditation: 'none', employee_number: '', department_id: '', position_title: '',
+    employment_type: 'full_time', date_of_employment: '', contract_start_date: '',
     contract_end_date: '', employment_status: 'active', qualification_summary: '',
     emergency_contact_name: '', emergency_contact_phone: '', notes: '',
-  });
+  };
+  const [form, setForm] = useState<any>(EMPTY_FORM);
 
   const fetchDeps = useCallback(async () => {
     const res: any = await (await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api'}/departments`)).json();
@@ -62,6 +66,8 @@ export default function HrPage() {
       if (filters.department_id) params.department_id = filters.department_id;
       if (filters.employment_type) params.employment_type = filters.employment_type;
       if (filters.employment_status) params.employment_status = filters.employment_status;
+      if (filters.lecturer) params.lecturer = filters.lecturer;
+      if (filters.unit) params.unit = filters.unit;
       const res: any = await hrApi.getProfiles(params);
       setProfiles(res.data?.data || []);
       setMeta(res.data?.meta || null);
@@ -75,16 +81,17 @@ export default function HrPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ user_id: '', employee_number: '', department_id: '', position_title: '', employment_type: 'permanent', date_of_employment: '', contract_start_date: '', contract_end_date: '', employment_status: 'active', qualification_summary: '', emergency_contact_name: '', emergency_contact_phone: '', notes: '' });
+    setForm(EMPTY_FORM);
     setDialogOpen(true);
   };
 
   const openEdit = (p: any) => {
     setEditing(p);
     setForm({
-      user_id: p.user_id, employee_number: p.employee_number, department_id: p.department_id,
+      user_id: p.user_id ?? '', first_name: p.first_name || '', last_name: p.last_name || '', phone: p.phone || '', unit: p.unit || '',
+      lecturer_accreditation: p.lecturer_accreditation || 'none', employee_number: p.employee_number, department_id: p.department_id ?? '',
       position_title: p.position_title, employment_type: p.employment_type,
-      date_of_employment: p.date_of_employment?.slice?.(0, 10) || p.date_of_employment,
+      date_of_employment: p.date_of_employment?.slice?.(0, 10) || '',
       contract_start_date: p.contract_start_date?.slice?.(0, 10) || '',
       contract_end_date: p.contract_end_date?.slice?.(0, 10) || '',
       employment_status: p.employment_status, qualification_summary: p.qualification_summary || '',
@@ -95,13 +102,42 @@ export default function HrPage() {
   };
 
   const handleSubmit = async () => {
+    // Empty optional fields are sent as null so the server stores them as empty.
+    const payload: any = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v === '' ? null : v]));
+    if (!editing && !payload.employee_number) delete payload.employee_number; // generated
     if (editing) {
-      await hrApi.updateProfile(editing.id, form);
+      await hrApi.updateProfile(editing.id, payload);
     } else {
-      await hrApi.createProfile(form);
+      await hrApi.createProfile(payload);
     }
     setDialogOpen(false);
     fetchProfiles();
+  };
+
+  const hasFilters = !!search || Object.values(filters).some(Boolean);
+  const clearFilters = () => { setSearch(''); setFilters({ department_id: '', employment_type: '', employment_status: '', lecturer: '', unit: '' }); setPage(1); };
+
+  /** Exports every row matching the current filters (not just this page). */
+  const exportProfiles = async () => {
+    const params: any = { page: 1, per_page: 500 };
+    if (search) params.search = search;
+    Object.entries(filters).forEach(([k, v]) => { if (v) params[k] = v; });
+    const res: any = await hrApi.getProfiles(params);
+    const rows = (res.data?.data || []).map((p: any) => ({
+      'Employee No.': p.employee_number,
+      'Name': p.name,
+      'Position': p.position_title,
+      'Department / Unit': [p.department?.name, p.unit].filter(Boolean).join(' / '),
+      'Employment Type': typeLabel(p.employment_type),
+      'Lecturer': LECTURER_LABEL[p.lecturer_accreditation] || '',
+      'Phone': p.phone || '',
+      'Status': p.employment_status,
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [14, 28, 26, 30, 16, 18, 16, 12].map((wch) => ({ wch }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Staff');
+    XLSX.writeFile(wb, `HR_staff_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
   const totalPages = meta?.last_page || 1;
@@ -113,7 +149,10 @@ export default function HrPage() {
           <h1 className="text-3xl font-bold">HR Profiles</h1>
           <p className="text-muted-foreground">Manage staff HR records.</p>
         </div>
-        <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Add Profile</Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={exportProfiles}><Download className="w-4 h-4 mr-2" />Export</Button>
+          <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Add Profile</Button>
+        </div>
       </div>
 
       <Card>
@@ -134,7 +173,7 @@ export default function HrPage() {
               <SelectTrigger className="w-[160px]"><SelectValue placeholder="Type" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Types</SelectItem>
-                {EMPLOYMENT_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                {EMPLOYMENT_TYPES.map((t) => <SelectItem key={t} value={t}>{typeLabel(t)}</SelectItem>)}
               </SelectContent>
             </Select>
             <Select value={filters.employment_status || 'all'} onValueChange={(v) => { setFilters((f) => ({ ...f, employment_status: v === 'all' ? '' : v })); setPage(1); }}>
@@ -144,6 +183,19 @@ export default function HrPage() {
                 {EMPLOYMENT_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
             </Select>
+            <Select value={filters.lecturer || 'all'} onValueChange={(v) => { setFilters((f) => ({ ...f, lecturer: v === 'all' ? '' : v })); setPage(1); }}>
+              <SelectTrigger className="w-[200px]"><SelectValue placeholder="Lecturers" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All staff</SelectItem>
+                <SelectItem value="any">All lecturers (NACTVET + VETA)</SelectItem>
+                <SelectItem value="nactvet">NACTVET lecturers</SelectItem>
+                <SelectItem value="veta">VETA lecturers</SelectItem>
+                <SelectItem value="both">NACTVET &amp; VETA</SelectItem>
+                <SelectItem value="none">Not lecturers</SelectItem>
+              </SelectContent>
+            </Select>
+            <Input className="w-[170px]" placeholder="Unit (e.g. Pharmacy)" value={filters.unit} onChange={(e) => { setFilters((f) => ({ ...f, unit: e.target.value })); setPage(1); }} />
+            {hasFilters && <Button variant="ghost" onClick={clearFilters}>Clear filters</Button>}
           </div>
         </CardContent>
       </Card>
@@ -155,7 +207,8 @@ export default function HrPage() {
               <TableRow>
                 <TableHead>Employee #</TableHead>
                 <TableHead>Name</TableHead>
-                <TableHead>Department</TableHead>
+                <TableHead>Phone</TableHead>
+                <TableHead>Department / Unit</TableHead>
                 <TableHead>Position</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Status</TableHead>
@@ -164,16 +217,22 @@ export default function HrPage() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={7} className="text-center py-8">Loading...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} className="text-center py-8">Loading...</TableCell></TableRow>
               ) : profiles.length === 0 ? (
-                <TableRow><TableCell colSpan={7} className="text-center py-8">No profiles</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} className="text-center py-8">No profiles</TableCell></TableRow>
               ) : profiles.map((p) => (
                 <TableRow key={p.id}>
                   <TableCell className="font-mono text-xs">{p.employee_number}</TableCell>
-                  <TableCell className="font-medium">{p.user?.name || p.user_id}</TableCell>
-                  <TableCell>{p.department?.name || '-'}</TableCell>
+                  <TableCell className="font-medium">
+                    {p.name || p.user?.name || '-'}
+                    {p.lecturer_accreditation && p.lecturer_accreditation !== 'none' && (
+                      <Badge className="ml-2 bg-blue-100 text-blue-800 uppercase" variant="secondary">{p.lecturer_accreditation === 'both' ? 'NACTVET+VETA' : p.lecturer_accreditation}</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell>{p.phone || '-'}</TableCell>
+                  <TableCell>{[p.department?.name, p.unit].filter(Boolean).join(' / ') || '-'}</TableCell>
                   <TableCell>{p.position_title}</TableCell>
-                  <TableCell><Badge variant="outline">{p.employment_type}</Badge></TableCell>
+                  <TableCell><Badge variant="outline" className="capitalize">{typeLabel(p.employment_type)}</Badge></TableCell>
                   <TableCell><Badge variant={p.employment_status === 'active' ? 'default' : 'secondary'}>{p.employment_status}</Badge></TableCell>
                   <TableCell className="text-right">
                     <Button variant="ghost" size="icon" asChild>
@@ -208,10 +267,20 @@ export default function HrPage() {
         <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editing ? 'Edit HR Profile' : 'Add HR Profile'}</DialogTitle></DialogHeader>
           <div className="grid grid-cols-2 gap-4 py-4">
-            <div className="space-y-2"><Label>User ID</Label><Input value={form.user_id} onChange={(e) => setForm({ ...form, user_id: e.target.value })} disabled={!!editing} /></div>
-            <div className="space-y-2"><Label>Employee Number</Label><Input value={form.employee_number} onChange={(e) => setForm({ ...form, employee_number: e.target.value })} /></div>
+            <div className="space-y-2"><Label>First Name</Label><Input value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} /></div>
+            <div className="space-y-2"><Label>Last Name</Label><Input value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} /></div>
+            <div className="space-y-2"><Label>Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
+            <div className="space-y-2"><Label>Employee Number</Label><Input value={form.employee_number} placeholder="Generated if left empty" onChange={(e) => setForm({ ...form, employee_number: e.target.value })} /></div>
+            <div className="space-y-2"><Label>Login User ID (optional)</Label><Input value={form.user_id} placeholder="Only if this person has a system login" onChange={(e) => setForm({ ...form, user_id: e.target.value })} disabled={!!editing && !!form.user_id} /></div>
+            <div className="space-y-2"><Label>Unit / Section</Label><Input value={form.unit} placeholder="e.g. Clinical Medicine" onChange={(e) => setForm({ ...form, unit: e.target.value })} /></div>
+            <div className="space-y-2"><Label>Lecturer (NACTVET / VETA)</Label>
+              <Select value={form.lecturer_accreditation} onValueChange={(v) => setForm({ ...form, lecturer_accreditation: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{Object.entries(LECTURER_LABEL).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
             <div className="space-y-2"><Label>Department</Label>
-              <Select value={String(form.department_id)} onValueChange={(v) => setForm({ ...form, department_id: v })}>
+              <Select value={form.department_id ? String(form.department_id) : ''} onValueChange={(v) => setForm({ ...form, department_id: v })}>
                 <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
                 <SelectContent>{departments.map((d) => <SelectItem key={d.id} value={String(d.id)}>{d.name}</SelectItem>)}</SelectContent>
               </Select>
@@ -220,7 +289,7 @@ export default function HrPage() {
             <div className="space-y-2"><Label>Employment Type</Label>
               <Select value={form.employment_type} onValueChange={(v) => setForm({ ...form, employment_type: v })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{EMPLOYMENT_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+                <SelectContent>{EMPLOYMENT_TYPES.map((t) => <SelectItem key={t} value={t}>{typeLabel(t)}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div className="space-y-2"><Label>Date of Employment</Label><Input type="date" value={form.date_of_employment} onChange={(e) => setForm({ ...form, date_of_employment: e.target.value })} /></div>

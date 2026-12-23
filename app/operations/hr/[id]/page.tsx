@@ -133,7 +133,7 @@ export default function HrDetailPage() {
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="icon" asChild><Link href="/operations/hr"><ArrowLeft className="w-4 h-4" /></Link></Button>
         <div>
-          <h1 className="text-3xl font-bold">{profile.user?.name || profile.user_id}</h1>
+          <h1 className="text-3xl font-bold">{profile.name || profile.user?.name || 'Staff member'}</h1>
           <p className="text-muted-foreground">{profile.employee_number} · {profile.position_title}</p>
         </div>
       </div>
@@ -156,7 +156,10 @@ export default function HrDetailPage() {
             </CardHeader>
             <CardContent className="grid grid-cols-2 gap-3 text-sm">
               <div><span className="text-muted-foreground">Department:</span> {profile.department?.name || '-'}</div>
-              <div><span className="text-muted-foreground">Employment Type:</span> {profile.employment_type}</div>
+              <div><span className="text-muted-foreground">Unit / Section:</span> {profile.unit || '-'}</div>
+              <div><span className="text-muted-foreground">Phone:</span> {profile.phone || '-'}</div>
+              <div><span className="text-muted-foreground">Lecturer:</span> {({ none: 'No', nactvet: 'NACTVET', veta: 'VETA', both: 'NACTVET & VETA' } as Record<string, string>)[profile.lecturer_accreditation] || 'No'}</div>
+              <div><span className="text-muted-foreground">Employment Type:</span> <span className="capitalize">{String(profile.employment_type).replace(/_/g, ' ')}</span></div>
               <div><span className="text-muted-foreground">Date of Employment:</span> {profile.date_of_employment}</div>
               <div><span className="text-muted-foreground">Contract Start:</span> {profile.contract_start_date || '-'}</div>
               <div><span className="text-muted-foreground">Contract End:</span> {profile.contract_end_date || '-'}</div>

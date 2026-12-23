@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -42,6 +42,7 @@ if (typeof document !== 'undefined') {
 export default function AdminPaymentsPage() {
   const { isAuthenticated } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
   const [fees, setFees] = useState<any[]>([]);
   const [programs, setPrograms] = useState<any[]>([]);
@@ -317,7 +318,7 @@ export default function AdminPaymentsPage() {
                 </SelectContent>
               </Select>
             </div>
-            <Button variant="outline" onClick={() => router.push('/admin/reports')}>
+            <Button variant="outline" onClick={() => router.push(pathname.startsWith('/operations') ? '/operations/reports' : '/admin/reports')}>
               <Download className="w-4 h-4 mr-2" />
               Go to Reports
             </Button>

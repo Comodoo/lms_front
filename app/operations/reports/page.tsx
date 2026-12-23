@@ -48,6 +48,7 @@ export default function OperationsReportsPage() {
   const { can } = useAuth();
   const [departments, setDepartments] = useState<any[]>([]);
   const [filters, setFilters] = useState({ date_from: '', date_to: '', department_id: '', status: '' });
+  const [hrFilters, setHrFilters] = useState({ lecturer: '', employment_type: '', unit: '' });
 
   const [dashboard, setDashboard] = useState<any>(null);
   const [inv, setInv] = useState<any>(null);
@@ -80,7 +81,7 @@ export default function OperationsReportsPage() {
       setInv(await reportFetch('/operations-reports/inventory-summary', params));
     } catch { setInv(null); }
     try {
-      setHr(await reportFetch('/operations-reports/hr-summary', params));
+      setHr(await reportFetch('/operations-reports/hr-summary', { ...params, ...Object.fromEntries(Object.entries(hrFilters).filter(([, v]) => v)) }));
     } catch { setHr(null); }
     try {
       setBudget(await reportFetch('/operations-reports/budget-summary', params));
@@ -94,7 +95,7 @@ export default function OperationsReportsPage() {
       } catch { setFinancial(null); }
     }
     setLoading(false);
-  }, [filters, can]);
+  }, [filters, hrFilters, can]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -273,8 +274,52 @@ export default function OperationsReportsPage() {
 
           {/* HR */}
           <TabsContent value="hr">
+            <div className="mb-4 flex flex-wrap items-end gap-3 print:hidden">
+              <div className="space-y-1">
+                <Label>Lecturers</Label>
+                <Select value={hrFilters.lecturer || 'all'} onValueChange={(v) => setHrFilters({ ...hrFilters, lecturer: v === 'all' ? '' : v })}>
+                  <SelectTrigger className="w-[210px]"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All staff</SelectItem>
+                    <SelectItem value="any">All lecturers (NACTVET + VETA)</SelectItem>
+                    <SelectItem value="nactvet">NACTVET lecturers</SelectItem>
+                    <SelectItem value="veta">VETA lecturers</SelectItem>
+                    <SelectItem value="both">NACTVET &amp; VETA</SelectItem>
+                    <SelectItem value="none">Not lecturers</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label>Employment type</Label>
+                <Select value={hrFilters.employment_type || 'all'} onValueChange={(v) => setHrFilters({ ...hrFilters, employment_type: v === 'all' ? '' : v })}>
+                  <SelectTrigger className="w-[160px]"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All types</SelectItem>
+                    {['full_time', 'part_time', 'permanent', 'contract', 'visiting', 'intern', 'other'].map((t) => <SelectItem key={t} value={t}>{t.replace(/_/g, ' ')}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label>Unit</Label>
+                <Input className="w-[170px]" placeholder="e.g. Pharmacy" value={hrFilters.unit} onChange={(e) => setHrFilters({ ...hrFilters, unit: e.target.value })} />
+              </div>
+              {hr && <span className="pb-2 text-sm text-muted-foreground">{hr.total_staff} staff match</span>}
+            </div>
             {hr && (
               <div className="space-y-4">
+                <Card>
+                  <CardHeader><CardTitle>Lecturers (NACTVET / VETA)</CardTitle></CardHeader>
+                  <CardContent className="p-0">
+                    <Table>
+                      <TableHeader><TableRow><TableHead>Accreditation</TableHead><TableHead>Count</TableHead></TableRow></TableHeader>
+                      <TableBody>
+                        {Object.entries(hr.by_lecturer_accreditation || {}).map(([k, v]: any) => (
+                          <TableRow key={k}><TableCell className="uppercase">{k === 'none' ? 'Not a lecturer' : k}</TableCell><TableCell>{v}</TableCell></TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </CardContent>
+                </Card>
                 <Card>
                   <CardHeader><CardTitle>Active Staff by Department</CardTitle></CardHeader>
                   <CardContent className="p-0">

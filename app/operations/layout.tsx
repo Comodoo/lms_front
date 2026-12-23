@@ -11,6 +11,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
+import { Forbidden } from '@/components/auth/permission-guard';
 import { useAuth } from '@/lib/auth-context';
 import { cn } from '@/lib/utils';
 import {
@@ -38,6 +39,7 @@ const navigation = [
   { name: 'Budgets', href: '/operations/budgets', icon: ClipboardList, module: 'budgets', action: 'view' },
   { name: 'Budget Reports', href: '/operations/budgets/reports', icon: ClipboardList, module: 'budgets', action: 'view' },
   { name: 'Proposals & Plans', href: '/operations/proposals', icon: ClipboardList, module: 'proposals', action: 'view' },
+  { name: 'Revenue & Payments', href: '/operations/payments', icon: DollarSign, module: 'fees', action: 'view' },
   { name: 'Reports', href: '/operations/reports', icon: BarChart3, module: 'reports', action: 'operations.view' },
   { name: 'Audit Logs', href: '/operations/audit-logs', icon: BarChart3, module: 'reports', action: 'operations.view' },
 ];
@@ -63,6 +65,12 @@ export default function OperationsLayout({ children }: { children: React.ReactNo
   }, [mounted, isLoading, isAuthenticated, user, router, canAccessOperationsRoutes]);
 
   const visibleNavigation = navigation.filter((item) => !item.module || can(item.module, item.action!));
+
+  // Typing a URL is not a way around the menu: the page needs the same permission as its menu entry.
+  const blockedBy = navigation
+    .filter((item) => item.module && (pathname === item.href || pathname.startsWith(item.href + '/')))
+    .sort((a, b) => b.href.length - a.href.length)
+    .map((item) => (can(item.module!, item.action!) ? null : item))[0] ?? null;
 
   const handleLogout = async () => {
     await logout();
@@ -181,7 +189,9 @@ export default function OperationsLayout({ children }: { children: React.ReactNo
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-8">{children}</main>
+        <main className="flex-1 p-4 lg:p-8">
+          {blockedBy ? <Forbidden module={blockedBy.module} action={blockedBy.action} backHref="/operations/dashboard" /> : children}
+        </main>
 
         <footer className="p-6 border-t bg-white text-center">
           <p className="text-xs text-muted-foreground italic">

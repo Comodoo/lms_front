@@ -11,6 +11,9 @@ import type { RegistrationStatus } from '@/lib/college-types';
  * registering the student (login created, registration number issued, bills
  * generated), so the UI calls it "Registered".
  */
+/** Default password for new staff accounts (must match User::DEFAULT_STAFF_PASSWORD on the backend). */
+export const DEFAULT_STAFF_PASSWORD = 'Zanmetro@27';
+
 /** Shared starting password for student logins. Must match User::DEFAULT_STUDENT_PASSWORD on the server. */
 export const DEFAULT_STUDENT_PASSWORD = 'Zanmetro@27';
 

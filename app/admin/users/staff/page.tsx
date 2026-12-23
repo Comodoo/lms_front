@@ -44,6 +44,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Search, Filter, MoreVertical, Edit, Trash2, UserPlus, Shield, Mail, Check, X, UserCog } from 'lucide-react';
+import { DEFAULT_STAFF_PASSWORD } from '@/lib/registration-status';
 import { staffApi, rolesApi, RoleRecord, Paginated, describeApiError } from '@/lib/api';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth-context';
@@ -105,6 +106,7 @@ export default function AdminStaffPage() {
     password: '',
     password_confirmation: '',
     use_default_password: true,
+    role_ids: [] as string[],
   });
 
   const [formError, setFormError] = useState<string | null>(null);
@@ -120,8 +122,13 @@ export default function AdminStaffPage() {
   useEffect(() => {
     setMounted(true);
     fetchStaff();
-    fetchRoles();
   }, []);
+
+  // Re-run when permissions are known, so the full role list is there when the form opens.
+  useEffect(() => {
+    fetchRoles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [can]);
 
   const fetchRoles = async () => {
     // The role picker is only meaningful with roles.view; without it the
@@ -171,6 +178,7 @@ export default function AdminStaffPage() {
       password: '',
       password_confirmation: '',
       use_default_password: true,
+      role_ids: [],
     });
     setFormError(null);
   };
@@ -198,6 +206,10 @@ export default function AdminStaffPage() {
   const handleCreateSubmit = async () => {
     if (!guardCreate()) return;
     setFormError(null);
+    if ((form.role === 'admin' || form.role === 'operations') && form.role_ids.length === 0) {
+      setFormError('Choose at least one role: it decides what this person can do in the panel.');
+      return;
+    }
     if (!form.use_default_password) {
       if (form.password !== form.password_confirmation) {
         setFormError('Passwords do not match');
@@ -364,6 +376,7 @@ export default function AdminStaffPage() {
                 <SelectContent>
                   <SelectItem value="all">All Roles</SelectItem>
                   <SelectItem value="instructor">Instructor</SelectItem>
+                  <SelectItem value="operations">Operations &amp; Planning</SelectItem>
                   <SelectItem value="admin">Administrator</SelectItem>
                   <SelectItem value="accountant">Accountant</SelectItem>
                 </SelectContent>
@@ -552,9 +565,43 @@ export default function AdminStaffPage() {
                 <SelectContent>
                   <SelectItem value="instructor">Instructor</SelectItem>
                   <SelectItem value="accountant">Accountant</SelectItem>
+                  <SelectItem value="operations">Operations &amp; Planning</SelectItem>
                   <SelectItem value="admin">Administrator</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>
+                Roles &amp; permissions
+                {(form.role === 'admin' || form.role === 'operations') && <span className="text-red-500"> *</span>}
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Administrator and Operations accounts can only do what their roles allow. Instructor and Accountant accounts use their own portal and do not need one.
+              </p>
+              <div className="max-h-48 space-y-2 overflow-y-auto rounded-md border p-2">
+                {allRoles.length === 0 ? (
+                  <p className="p-2 text-sm text-muted-foreground">
+                    {can('roles', 'view') ? 'No roles found.' : 'You need the roles.view permission to choose roles.'}
+                  </p>
+                ) : (
+                  allRoles.map((r) => (
+                    <label key={r.id} className="flex cursor-pointer items-start gap-3 rounded-md p-2 hover:bg-muted/50">
+                      <Checkbox
+                        className="mt-0.5"
+                        checked={form.role_ids.includes(r.id)}
+                        onCheckedChange={(on) =>
+                          setForm({ ...form, role_ids: on ? [...form.role_ids, r.id] : form.role_ids.filter((id) => id !== r.id) })
+                        }
+                      />
+                      <span>
+                        <span className="text-sm font-medium">{r.name}</span>
+                        {r.description && <span className="block text-xs text-muted-foreground">{r.description}</span>}
+                      </span>
+                    </label>
+                  ))
+                )}
+              </div>
             </div>
 
             <div className="space-y-4 pt-2 border-t mt-4">
@@ -565,7 +612,7 @@ export default function AdminStaffPage() {
                   onCheckedChange={(checked) => setForm({...form, use_default_password: checked as boolean})}
                 />
                 <label htmlFor="default-pass" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                  Assign default password (P@ssw0rd2026!)
+                  Assign default password ({DEFAULT_STAFF_PASSWORD}) — they must change it at first login
                 </label>
               </div>
 
@@ -634,6 +681,7 @@ export default function AdminStaffPage() {
                 <SelectContent>
                   <SelectItem value="instructor">Instructor</SelectItem>
                   <SelectItem value="accountant">Accountant</SelectItem>
+                  <SelectItem value="operations">Operations &amp; Planning</SelectItem>
                   <SelectItem value="admin">Administrator</SelectItem>
                 </SelectContent>
               </Select>

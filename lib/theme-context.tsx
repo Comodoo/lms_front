@@ -27,7 +27,7 @@ export interface ThemeSettings {
 }
 
 export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
-  mode: 'system',
+  mode: 'light',
   accentColor: 'default',
   fontSize: 'default',
   contrast: 'default',
@@ -81,12 +81,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   };
 
   // Resolve the actual theme to apply
-  const resolveTheme = (currentTheme: ThemeMode): 'light' | 'dark' => {
-    if (currentTheme === 'system') {
-      return getSystemTheme();
-    }
-    return currentTheme;
-  };
+  // The system is light-only: dark mode and the OS preference are ignored.
+  const resolveTheme = (_currentTheme: ThemeMode): 'light' | 'dark' => 'light';
 
   // Apply all theme settings to document
   const applyThemeSettings = useCallback((currentSettings: ThemeSettings) => {
@@ -149,7 +145,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     
     if (storedSettings) {
       try {
-        initialSettings = { ...DEFAULT_THEME_SETTINGS, ...JSON.parse(storedSettings) };
+        initialSettings = { ...DEFAULT_THEME_SETTINGS, ...JSON.parse(storedSettings), mode: 'light' };
       } catch {
         // Use defaults if parse fails
       }
@@ -175,7 +171,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [settings, applyThemeSettings]);
 
   const setTheme = useCallback((newTheme: ThemeMode) => {
-    const newSettings = { ...settings, mode: newTheme };
+    const newSettings = { ...settings, mode: 'light' as ThemeMode };
     setSettings(newSettings);
     localStorage.setItem('themeSettings', JSON.stringify(newSettings));
     applyThemeSettings(newSettings);
@@ -187,7 +183,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [resolvedTheme, setTheme]);
 
   const updateSettings = useCallback((updates: Partial<ThemeSettings>) => {
-    const newSettings = { ...settings, ...updates };
+    const newSettings = { ...settings, ...updates, mode: 'light' as ThemeMode };
     setSettings(newSettings);
     localStorage.setItem('themeSettings', JSON.stringify(newSettings));
     applyThemeSettings(newSettings);

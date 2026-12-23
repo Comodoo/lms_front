@@ -126,24 +126,6 @@ export default function InstructorSettingsPage() {
             </Select>
           </div>
           
-          <Separator />
-          
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label className="text-base flex items-center gap-2"><Monitor className="w-4 h-4 text-muted-foreground"/> Theme</Label>
-              <p className="text-sm text-muted-foreground">Customize your UI theme.</p>
-            </div>
-            <Select value={user.preferences.theme} onValueChange={(val) => handleSelectPreference('theme', val)}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Select Theme" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="light">Light</SelectItem>
-                <SelectItem value="dark">Dark</SelectItem>
-                <SelectItem value="system">System Default</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
         </div>
       </CardContent>
     </Card>

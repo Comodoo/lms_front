@@ -1,6 +1,5 @@
 'use client';
 
-import { ThemeToggle } from '@/components/shared/theme-toggle';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -164,7 +163,6 @@ export default function OperationsLayout({ children }: { children: React.ReactNo
               </div>
             </div>
             <div className="flex items-center gap-4">
-              <ThemeToggle />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon">

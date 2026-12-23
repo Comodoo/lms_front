@@ -110,7 +110,7 @@ const defaultPreferences: UserPreferences = {
   weeklyDigest: true,
   language: 'en',
   timezone: 'Africa/Nairobi',
-  theme: 'system',
+  theme: 'light',
   lowDataMode: false,
   autoplayVideos: true,
 };

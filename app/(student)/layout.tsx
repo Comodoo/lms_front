@@ -1,6 +1,5 @@
 'use client';
 
-import { ThemeToggle } from '@/components/shared/theme-toggle';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -229,7 +228,6 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
           </div>
 
           <div className="flex items-center gap-3">
-            <ThemeToggle />
             
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

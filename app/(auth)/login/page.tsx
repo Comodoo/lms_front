@@ -176,17 +176,13 @@ export default function LoginPage() {
           </div>
         </div>
         
-        <div className="space-y-6">
+        <div className="space-y-6 my-auto">
           <h1 className="text-4xl font-bold leading-tight">
             Welcome back to Zanzibar Metropolitan College
           </h1>
           <p className="text-lg opacity-90">
             Access your student portal, manage your academic progress, and achieve your career goals with ZMC's dedicated learning platform.
           </p>
-        </div>
-        
-        <div className="text-sm opacity-80">
-          Trusted by leading organizations across Africa
         </div>
       </div>
       

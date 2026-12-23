@@ -391,6 +391,17 @@ export const staffApi = {
 
   async delete(id: string) {
     return apiFetch(`/staff/${id}`, { method: 'DELETE' });
+  },
+  async getEmployees(params?: Record<string, any>) {
+    return apiFetch<any>(`/staff-employees${buildQuery(params)}`);
+  },
+
+  async grantAccess(profileId: string | number, data: { email: string; role: string; role_ids?: string[] }) {
+    return apiFetch(`/staff-employees/${profileId}/grant-access`, { method: 'POST', body: JSON.stringify(data) });
+  },
+
+  async resetPassword(id: string | number) {
+    return apiFetch(`/staff/${id}/reset-password`, { method: 'POST' });
   },
 };
 

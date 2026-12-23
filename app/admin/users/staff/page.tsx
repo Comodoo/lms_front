@@ -49,6 +49,7 @@ import { staffApi, rolesApi, RoleRecord, Paginated, describeApiError } from '@/l
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth-context';
 import { usePermissionGuard } from '@/lib/use-permission';
+import { EmployeesPanel } from './employees-panel';
 
 interface Staff {
   id: string;
@@ -523,6 +524,8 @@ export default function AdminStaffPage() {
             )}
         </CardContent>
       </Card>
+
+      <EmployeesPanel roles={allRoles} onChanged={() => fetchStaff(true)} />
 
       {/* Create Dialog */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>

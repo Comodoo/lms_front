@@ -24,10 +24,8 @@ export default function Error({
       <header className="border-b">
         <div className="container mx-auto px-4 h-16 flex items-center">
           <Link href="/" className="flex items-center gap-2">
-            <div className="h-9 w-9 rounded-lg bg-primary flex items-center justify-center">
-              <GraduationCap className="h-5 w-5 text-primary-foreground" />
-            </div>
-            <span className="text-xl font-bold">AfriLearn</span>
+            <img src="/logo.png" alt="ZMC Logo" className="h-9 w-9 object-contain" />
+            <span className="text-xl font-bold">Zanzibar Metropolitan College</span>
           </Link>
         </div>
       </header>
@@ -94,10 +92,7 @@ export default function Error({
                 <div className="text-left">
                   <p className="font-medium text-sm">Still having issues?</p>
                   <p className="text-xs text-muted-foreground">
-                    Contact our support team at{' '}
-                    <a href="mailto:support@afrilearn.com" className="text-primary hover:underline">
-                      support@afrilearn.com
-                    </a>
+                    Please contact the college administration.
                   </p>
                 </div>
               </div>

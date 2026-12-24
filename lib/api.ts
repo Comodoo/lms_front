@@ -722,6 +722,9 @@ export const hrApi = {
   async updateProfile(id: string | number, data: any) {
     return apiFetch(`/hr-profiles/${id}`, { method: 'PUT', body: JSON.stringify(data) });
   },
+  async deleteProfile(id: string | number) {
+    return apiFetch(`/hr-profiles/${id}`, { method: 'DELETE' });
+  },
   async updateStatus(id: string | number, data: any) {
     return apiFetch(`/hr-profiles/${id}/status`, { method: 'PUT', body: JSON.stringify(data) });
   },

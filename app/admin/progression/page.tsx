@@ -53,6 +53,8 @@ export default function ProgressionPage() {
   const [year, setYear] = useState('1');
   const [semester, setSemester] = useState('1');
   const [status, setStatus] = useState('active');
+  const [intake, setIntake] = useState('all');
+  const [intakes, setIntakes] = useState<string[]>([]);
   const [academicYear, setAcademicYear] = useState(defaultAcademicYear());
 
   const [duration, setDuration] = useState(0);
@@ -87,7 +89,9 @@ export default function ProgressionPage() {
         year: Number(year),
         semester: Number(semester),
         status,
+        intake: intake === 'all' ? undefined : intake,
       });
+      setIntakes(res.intakes || []);
       setStudents(res.students);
       setDuration(res.program.duration);
       setSelected(new Set(res.students.filter((s) => s.eligible).map((s) => s.id)));
@@ -96,14 +100,14 @@ export default function ProgressionPage() {
       setStudents([]);
     }
     setLoading(false);
-  }, [programId, year, semester, status]);
+  }, [programId, year, semester, status, intake]);
 
   useEffect(() => {
     setReport(null);
     load();
   }, [load]);
 
-  const pagination = usePagination(students, [programId, year, semester, status]);
+  const pagination = usePagination(students, [programId, year, semester, status, intake]);
 
   const eligibleCount = useMemo(() => students.filter((s) => s.eligible).length, [students]);
   const selectedStudents = useMemo(() => students.filter((s) => selected.has(s.id)), [students, selected]);
@@ -137,6 +141,7 @@ export default function ProgressionPage() {
         from_year: Number(year),
         from_semester: Number(semester),
         academic_year: academicYear.trim(),
+        intake: intake === 'all' ? undefined : intake,
         ids: selectedStudents.map((s) => s.id),
         override_ids: overrideStudents.map((s) => s.id),
       });
@@ -198,10 +203,10 @@ export default function ProgressionPage() {
             tick or untick anyone.
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-5">
+        <CardContent className="grid gap-4 md:grid-cols-3 lg:grid-cols-6">
           <div className="space-y-1.5 md:col-span-2">
             <Label>Program</Label>
-            <Select value={programId} onValueChange={setProgramId}>
+            <Select value={programId} onValueChange={(v) => { setProgramId(v); setIntake("all"); }}>
               <SelectTrigger>
                 <SelectValue placeholder="Select a program" />
               </SelectTrigger>
@@ -241,6 +246,23 @@ export default function ProgressionPage() {
               </SelectContent>
             </Select>
           </div>
+          <div className="space-y-1.5">
+            <Label>Intake</Label>
+            <Select value={intake} onValueChange={setIntake}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All intakes</SelectItem>
+                {intakes.map((i) => (
+                  <SelectItem key={i} value={i}>
+                    {i}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           <div className="space-y-1.5">
             <Label>Student status</Label>
             <Select value={status} onValueChange={setStatus}>
@@ -352,6 +374,7 @@ export default function ProgressionPage() {
                       </TableHead>
                       <TableHead>Student</TableHead>
                       <TableHead>Registration no.</TableHead>
+                      <TableHead>Intake</TableHead>
                       <TableHead>Academic year</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Result check</TableHead>
@@ -366,6 +389,7 @@ export default function ProgressionPage() {
                         </TableCell>
                         <TableCell className="font-medium">{s.name}</TableCell>
                         <TableCell>{s.registration_number || '—'}</TableCell>
+                        <TableCell>{s.intake || '—'}</TableCell>
                         <TableCell>{s.academic_year || '—'}</TableCell>
                         <TableCell>
                           <Badge className={`${STATUS_BADGE[s.student_status] ?? ''} capitalize`} variant="secondary">

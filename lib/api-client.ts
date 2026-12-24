@@ -703,6 +703,7 @@ export interface ProgressionStudent {
   current_semester: number;
   academic_year: string | null;
   student_status: string;
+  intake: string | null;
   eligible: boolean;
   reason: string | null;
   results_count: number;
@@ -718,11 +719,12 @@ export interface ProgressionResult {
   bills?: number;
 }
 
-export async function getProgression(params: { program_id: number | string; year?: number; semester?: number; status?: string }) {
+export async function getProgression(params: { program_id: number | string; year?: number; semester?: number; status?: string; intake?: string }) {
   const q = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && q.set(k, String(v)));
   return apiRequest<{
     program: { id: number; name: string; duration: number };
+    intakes: string[];
     pass_mark: number;
     students: ProgressionStudent[];
   }>(`/progression?${q.toString()}`);
@@ -736,6 +738,7 @@ export async function promoteStudents(body: {
   ids?: number[];
   override_ids?: number[];
   reason?: string;
+  intake?: string;
 }) {
   return apiRequest<{ message: string; moved: number; graduated: number; results: ProgressionResult[] }>(
     '/progression/promote',

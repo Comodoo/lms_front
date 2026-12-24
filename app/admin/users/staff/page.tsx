@@ -43,13 +43,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Search, Filter, MoreVertical, Edit, Trash2, UserPlus, Shield, Mail, Check, X, UserCog } from 'lucide-react';
+import { Search, Filter, MoreVertical, Edit, Trash2, UserPlus, Shield, Mail, Check, X, UserCog, KeyRound } from 'lucide-react';
 import { DEFAULT_STAFF_PASSWORD } from '@/lib/registration-status';
-import { staffApi, rolesApi, RoleRecord, Paginated, describeApiError } from '@/lib/api';
+import { staffApi, hrApi, rolesApi, RoleRecord, Paginated, describeApiError } from '@/lib/api';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth-context';
 import { usePermissionGuard } from '@/lib/use-permission';
-import { EmployeesPanel } from './employees-panel';
 
 interface Staff {
   id: string;
@@ -60,6 +59,9 @@ interface Staff {
   phone: string;
   created_at: string;
   roles?: { id: string; name: string }[];
+  // Set for HR employees that have no login yet (shown in the same table)
+  hrProfileId?: number;
+  position?: string;
 }
 
 const PASSWORD_RULES = {
@@ -94,6 +96,8 @@ export default function AdminStaffPage() {
 
   // Modal states
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [employees, setEmployees] = useState<Staff[]>([]);
+  const [grantProfileId, setGrantProfileId] = useState<number | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
 
@@ -123,6 +127,7 @@ export default function AdminStaffPage() {
   useEffect(() => {
     setMounted(true);
     fetchStaff();
+    fetchEmployees();
   }, []);
 
   // Re-run when permissions are known, so the full role list is there when the form opens.
@@ -167,6 +172,27 @@ export default function AdminStaffPage() {
     }
   };
 
+  // HR employees without a login appear in the same table, so one list covers everyone.
+  const fetchEmployees = async () => {
+    try {
+      const res: any = await staffApi.getEmployees({ access: 'without', per_page: 100 });
+      const list = res?.data?.employees?.data ?? [];
+      setEmployees(list.map((e: any) => ({
+        id: `hr-${e.id}`,
+        hrProfileId: e.id,
+        first_name: e.first_name || '',
+        last_name: e.last_name || '',
+        email: '',
+        role: '',
+        phone: e.phone || '',
+        created_at: '',
+        position: e.position_title || '',
+      })));
+    } catch {
+      setEmployees([]);
+    }
+  };
+
   const loadMore = () => fetchStaff(false);
 
   const resetForm = () => {
@@ -186,7 +212,29 @@ export default function AdminStaffPage() {
 
   const openCreate = () => {
     resetForm();
+    setGrantProfileId(null);
     setIsCreateOpen(true);
+  };
+
+  const openGrant = (e: Staff) => {
+    resetForm();
+    setForm(prev => ({ ...prev, first_name: e.first_name, last_name: e.last_name, phone: e.phone || '', use_default_password: true }));
+    setGrantProfileId(e.hrProfileId ?? null);
+    setIsCreateOpen(true);
+  };
+
+  const handleDeleteEmployee = async (e: Staff) => {
+    if (!confirm(`Delete ${e.first_name} ${e.last_name} from HR? This cannot be undone.`)) return;
+    const res: any = await hrApi.deleteProfile(e.hrProfileId!);
+    if (res?.error) toast.error(describeApiError(res));
+    else { toast.success('Employee deleted'); fetchEmployees(); }
+  };
+
+  const handleResetPassword = async (staff: Staff) => {
+    if (!confirm(`Reset the password for ${staff.first_name} ${staff.last_name} to ${DEFAULT_STAFF_PASSWORD}?`)) return;
+    const res: any = await staffApi.resetPassword(staff.id);
+    if (res?.error) toast.error(describeApiError(res));
+    else toast.success(`Password reset to ${DEFAULT_STAFF_PASSWORD}. It must be changed at next login.`);
   };
 
   const openEdit = (staff: Staff) => {
@@ -224,12 +272,14 @@ export default function AdminStaffPage() {
     }
 
     try {
-      const res: any = await staffApi.create(form);
+      const res: any = grantProfileId
+        ? await staffApi.grantAccess(grantProfileId, { email: form.email, role: form.role, role_ids: form.role_ids })
+        : await staffApi.create(form);
       if (res.error) {
         setFormError(describeApiError(res));
         return;
       }
-      await fetchStaff();
+      await Promise.all([fetchStaff(), fetchEmployees()]);
       setIsCreateOpen(false);
     } catch (err: any) {
       setFormError(err.message || 'An error occurred');
@@ -278,7 +328,7 @@ export default function AdminStaffPage() {
 
   const handleDelete = async (id: string) => {
     if (!guardDelete()) return;
-    if (confirm('Are you sure you want to deactivate this staff member?')) {
+    if (confirm('Are you sure you want to delete this staff member? Their HR record is kept.')) {
       const res = await staffApi.delete(id);
       if (res.error) {
         toast.error(describeApiError(res));
@@ -288,10 +338,11 @@ export default function AdminStaffPage() {
     }
   };
 
-  const filteredStaff = staffList.filter(s => {
+  const filteredStaff = [...staffList, ...employees].filter(s => {
     const matchesSearch = `${s.first_name} ${s.last_name}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
                           s.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          s.role.toLowerCase().includes(searchTerm.toLowerCase());
+                          s.role.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          (s.position || '').toLowerCase().includes(searchTerm.toLowerCase());
     const matchesRole = roleFilter === 'all' || s.role === roleFilter;
     return matchesSearch && matchesRole;
   });
@@ -414,7 +465,30 @@ export default function AdminStaffPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                paginatedStaff.map((staff) => (
+                paginatedStaff.map((staff) => staff.hrProfileId ? (
+                  <TableRow key={staff.id}>
+                    <TableCell className="font-medium">
+                      {staff.first_name} {staff.last_name}
+                      {staff.position && <div className="text-xs font-normal text-muted-foreground">{staff.position}</div>}
+                    </TableCell>
+                    <TableCell><Badge variant="outline" className="text-muted-foreground">No access</Badge></TableCell>
+                    <TableCell><span className="text-sm text-muted-foreground">—</span></TableCell>
+                    <TableCell><span className="text-sm text-muted-foreground">—</span></TableCell>
+                    <TableCell className="text-muted-foreground text-sm">{staff.phone || '-'}</TableCell>
+                    <TableCell className="text-right">
+                      {can('staff', 'create') && (
+                        <Button size="sm" onClick={() => openGrant(staff)}>
+                          <UserPlus className="w-4 h-4 mr-1" /> Give access
+                        </Button>
+                      )}
+                      {can('hr', 'delete') && (
+                        <Button size="icon" variant="ghost" className="text-red-600 ml-1" onClick={() => handleDeleteEmployee(staff)}>
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ) : (
                   <TableRow key={staff.id}>
                     <TableCell className="font-medium">{staff.first_name} {staff.last_name}</TableCell>
                     <TableCell>
@@ -468,10 +542,17 @@ export default function AdminStaffPage() {
                             <UserCog className="w-4 h-4 mr-2" />
                             Manage Roles
                           </DropdownMenuItem>
-                          )}                          <DropdownMenuSeparator />
+                          )}
+                          {can('staff', 'update') && (
+                            <DropdownMenuItem onClick={() => handleResetPassword(staff)}>
+                              <KeyRound className="w-4 h-4 mr-2" />
+                              Reset Password
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuSeparator />
                           <DropdownMenuItem className="text-red-600" onClick={() => handleDelete(staff.id)}>
                             <Trash2 className="w-4 h-4 mr-2" />
-                            Deactivate
+                            Delete
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -524,8 +605,6 @@ export default function AdminStaffPage() {
             )}
         </CardContent>
       </Card>
-
-      <EmployeesPanel roles={allRoles} onChanged={() => fetchStaff(true)} />
 
       {/* Create Dialog */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>

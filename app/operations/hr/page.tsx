@@ -25,7 +25,7 @@ import {
 } from '@/components/ui/table';
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import { hrApi } from '@/lib/api';
-import { Search, Plus, Edit, Eye, Download, Upload } from 'lucide-react';
+import { Search, Plus, Edit, Eye, Download, Upload, Trash2 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import * as XLSX from 'xlsx';
 import Link from 'next/link';
@@ -59,6 +59,13 @@ export default function HrPage() {
     const res: any = await (await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api'}/departments`)).json();
     setDepartments(Array.isArray(res) ? res : res?.data || []);
   }, []);
+
+  const handleDelete = async (p: any) => {
+    if (!confirm(`Delete ${[p.first_name, p.last_name].filter(Boolean).join(' ') || 'this employee'} from HR? This also removes their documents and leave records.`)) return;
+    const res: any = await hrApi.deleteProfile(p.id);
+    if (res?.error) { alert(res.error); return; }
+    fetchProfiles();
+  };
 
   const fetchProfiles = useCallback(async () => {
     setLoading(true);
@@ -246,6 +253,9 @@ export default function HrPage() {
                       <Link href={`/operations/hr/${p.id}`}><Eye className="w-4 h-4" /></Link>
                     </Button>
                     <Button variant="ghost" size="icon" onClick={() => openEdit(p)}><Edit className="w-4 h-4" /></Button>
+                    {can('hr', 'delete') && (
+                      <Button variant="ghost" size="icon" className="text-red-600" onClick={() => handleDelete(p)}><Trash2 className="w-4 h-4" /></Button>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

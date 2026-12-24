@@ -1,0 +1,257 @@
+'use client';
+
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { TablePagination, usePagination } from '@/components/shared/table-pagination';
+import { inventoryApi, type InventoryImportResult } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
+import { downloadInventoryTemplate, INVENTORY_LOCATIONS, parseInventoryFile, type InventoryParsedFile } from '@/lib/inventory-import';
+import { AlertTriangle, ArrowLeft, CheckCircle2, FileSpreadsheet, FileText, Upload } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+
+export default function InventoryImportPage() {
+  const router = useRouter();
+  const { can } = useAuth();
+
+  const [fileName, setFileName] = useState('');
+  const [parsed, setParsed] = useState<InventoryParsedFile | null>(null);
+  const [preview, setPreview] = useState<InventoryImportResult | null>(null);
+  const [result, setResult] = useState<InventoryImportResult | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const pagination = usePagination(preview?.rows ?? [], [preview]);
+
+  const reset = () => {
+    setParsed(null);
+    setPreview(null);
+    setFileName('');
+  };
+
+  const handleFile = async (file: File | undefined) => {
+    setError('');
+    setResult(null);
+    reset();
+    if (!file) return;
+    setFileName(file.name);
+    setBusy(true);
+    try {
+      const data = await parseInventoryFile(file);
+      if (data.rows.length === 0) {
+        setError('No rows were found. Use the template and fill in at least one row.');
+        return;
+      }
+      if (data.rows.length > 1000) {
+        setError(`This file has ${data.rows.length} rows. Please import at most 1000 at a time.`);
+        return;
+      }
+      // The server decides what would happen, so the preview is exactly what will be saved.
+      const res = await inventoryApi.bulkImport(data.rows, true);
+      if (res.error || !res.data) {
+        setError(res.error || 'Could not check the file.');
+        return;
+      }
+      setParsed(data);
+      setPreview(res.data);
+    } catch (e: any) {
+      setError(e?.message || 'The file could not be read. Use the Excel or CSV template.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!parsed) return;
+    setBusy(true);
+    setError('');
+    const res = await inventoryApi.bulkImport(parsed.rows, false);
+    setBusy(false);
+    if (res.error || !res.data) {
+      setError(res.error || 'Import failed. Nothing was saved.');
+      return;
+    }
+    setResult(res.data);
+    reset();
+  };
+
+  if (!can('inventory', 'create')) {
+    return <p className="p-8 text-muted-foreground">You need the inventory.create permission to import items.</p>;
+  }
+
+  const units = preview?.rows.filter((r) => r.status === 'new').reduce((sum, r) => sum + Number(r.quantity || 0), 0) ?? 0;
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">Bulk Inventory Import</h1>
+          <p className="text-muted-foreground">Add many assets at once from a spreadsheet.</p>
+        </div>
+        <Button variant="outline" onClick={() => router.push('/operations/inventory')}>
+          <ArrowLeft className="mr-2 h-4 w-4" /> Back to Inventory
+        </Button>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>1. Download the template</CardTitle>
+          <CardDescription>
+            Name, Category and Location are required. Locations: {INVENTORY_LOCATIONS.join(', ')}. An Excel file exported from the Inventory page can be uploaded again as it is.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex gap-3">
+          <Button variant="outline" onClick={() => downloadInventoryTemplate('xlsx')}>
+            <FileSpreadsheet className="mr-2 h-4 w-4" /> Excel template (.xlsx)
+          </Button>
+          <Button variant="outline" onClick={() => downloadInventoryTemplate('csv')}>
+            <FileText className="mr-2 h-4 w-4" /> CSV template
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>2. Upload your file</CardTitle>
+          <CardDescription>Accepts .xlsx, .xls and .csv, up to 1000 rows per file.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex items-center gap-3">
+            <Upload className="h-4 w-4 text-muted-foreground" />
+            <Input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              className="max-w-md"
+              disabled={busy}
+              onChange={(e) => {
+                handleFile(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+            {fileName && <span className="text-sm text-muted-foreground">{fileName}</span>}
+          </div>
+          {error && (
+            <Alert variant="destructive">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertTitle>Cannot import</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
+      {parsed && preview && (
+        <Card>
+          <CardHeader>
+            <CardTitle>3. Preview and save</CardTitle>
+            <CardDescription>
+              <strong>{preview.created}</strong> item line(s) ({units} units) will be added
+              {preview.skipped > 0 && (
+                <>
+                  , <strong>{preview.skipped}</strong> row(s) have problems and will be left out
+                </>
+              )}
+              . Nothing is saved until you press Save.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {parsed.missingRequiredColumns.length > 0 && (
+              <Alert>
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle>Columns not found</AlertTitle>
+                <AlertDescription>The file has no {parsed.missingRequiredColumns.join(', ')} column.</AlertDescription>
+              </Alert>
+            )}
+            {parsed.ignoredColumns.length > 0 && (
+              <p className="text-sm text-muted-foreground">Ignored columns: {parsed.ignoredColumns.join(', ')}</p>
+            )}
+            {preview.new_categories.length > 0 && (
+              <p className="text-sm text-amber-700">New categories that will be created: {preview.new_categories.join(', ')}</p>
+            )}
+
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-16">Row</TableHead>
+                    <TableHead>Asset code</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead>Location</TableHead>
+                    <TableHead>Qty</TableHead>
+                    <TableHead>Condition</TableHead>
+                    <TableHead>Result</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pagination.pageItems.map((r) => (
+                    <TableRow key={r.row} className={r.status === 'error' ? 'bg-red-50/50' : ''}>
+                      <TableCell className="text-muted-foreground">{r.row}</TableCell>
+                      <TableCell className="font-mono text-xs">{r.asset_tag || '—'}</TableCell>
+                      <TableCell className="font-medium">{r.name || '—'}</TableCell>
+                      <TableCell>
+                        {r.category || '—'}
+                        {r.category_is_new && <div className="text-xs text-amber-600">new category</div>}
+                      </TableCell>
+                      <TableCell>{r.location || '—'}</TableCell>
+                      <TableCell>{r.quantity ?? '—'}</TableCell>
+                      <TableCell className="capitalize">{r.condition || '—'}</TableCell>
+                      <TableCell>
+                        {r.status === 'new' ? (
+                          <Badge>New</Badge>
+                        ) : (
+                          <div>
+                            <Badge variant="destructive">Problem</Badge>
+                            <div className="mt-1 max-w-xs text-xs text-red-600">{r.reason}</div>
+                          </div>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <TablePagination
+                page={pagination.page}
+                pageSize={pagination.pageSize}
+                totalPages={pagination.totalPages}
+                start={pagination.start}
+                total={preview.rows.length}
+                onPageChange={pagination.setPage}
+                onPageSizeChange={pagination.setPageSize}
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              {preview.skipped > 0 && <span className="mr-auto text-sm text-muted-foreground">Rows with problems are left out. Fix them in the file and upload again if needed.</span>}
+              <Button variant="outline" onClick={reset} disabled={busy}>
+                Cancel
+              </Button>
+              <Button onClick={handleSave} disabled={busy || preview.created === 0}>
+                {busy ? 'Saving…' : `Save ${preview.created} item(s)`}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {result && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              {result.created} item line(s) added to inventory
+            </CardTitle>
+            <CardDescription>{result.skipped > 0 ? `${result.skipped} row(s) were left out because of problems.` : 'Every row was imported.'}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button onClick={() => router.push('/operations/inventory')}>Open inventory</Button>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

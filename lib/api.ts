@@ -618,7 +618,37 @@ function buildQuery(params?: Record<string, any>) {
   return qs ? `?${qs}` : '';
 }
 
+export interface InventoryImportRow {
+  row: number;
+  status: 'new' | 'error';
+  name: string;
+  asset_tag?: string;
+  category?: string;
+  category_is_new?: boolean;
+  location?: string;
+  quantity?: number | string;
+  unit?: string;
+  condition?: string;
+  reason?: string | null;
+}
+
+export interface InventoryImportResult {
+  dry_run: boolean;
+  created: number;
+  skipped: number;
+  new_categories: string[];
+  message: string;
+  rows: InventoryImportRow[];
+}
+
 export const inventoryApi = {
+  /** dryRun = preview exactly what would be saved, without saving. */
+  async bulkImport(rows: Record<string, unknown>[], dryRun: boolean) {
+    return apiFetch<InventoryImportResult>('/inventory-items/bulk-import', {
+      method: 'POST',
+      body: JSON.stringify({ rows, dry_run: dryRun }),
+    });
+  },
   async getCategories(params?: Record<string, any>) {
     return apiFetch(`/inventory-categories${buildQuery(params)}`);
   },

@@ -1,7 +1,7 @@
 'use client';
 
-import { confirmAction } from '@/lib/confirm';
-import { useState, useEffect, useCallback } from 'react';
+import { confirmAction, showError } from '@/lib/confirm';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -26,7 +26,9 @@ import {
 } from '@/components/ui/table';
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import { inventoryApi } from '@/lib/api';
-import { Search, Plus, Download, Edit, Eye } from 'lucide-react';
+import { useAuth } from '@/lib/auth-context';
+import { exportInventoryExcel, unitCodes } from '@/lib/inventory-import';
+import { Search, Plus, Download, Edit, Eye, Upload, ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 
 const STATUSES = ['available', 'assigned', 'under_repair', 'lost', 'disposed'];
@@ -44,6 +46,9 @@ function statusVariant(status: string) {
 }
 
 export default function InventoryPage() {
+  const { can } = useAuth();
+  const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+  const [exporting, setExporting] = useState(false);
   const [items, setItems] = useState<any[]>([]);
   const [meta, setMeta] = useState<any>(null);
   const [categories, setCategories] = useState<any[]>([]);
@@ -118,24 +123,37 @@ export default function InventoryPage() {
     fetchItems();
   };
 
-  const handleDelete = async (id: any) => {
-    if (!(await confirmAction({ title: 'Delete this item?', text: 'This cannot be undone.' }))) return;
-    await inventoryApi.deleteItem(id);
+  const handleDelete = async (item: any) => {
+    if (!(await confirmAction({
+      title: `Delete ${item.name}?`,
+      text: `${item.asset_tag} and all ${item.quantity} unit(s) will be removed from inventory.`,
+    }))) return;
+    const res: any = await inventoryApi.deleteItem(item.id);
+    if (res?.error) { showError(res.error); return; }
     fetchItems();
   };
 
-  const exportCsv = async () => {
-    const token = localStorage.getItem('auth_token');
-    const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
-    const res: any = await fetch(base + '/inventory-items/export', { headers: { Authorization: 'Bearer ' + token } });
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'inventory-items.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-    return;
+  // Every item that matches the current search and filters (not just this page), as an Excel file.
+  const exportExcel = async () => {
+    setExporting(true);
+    try {
+      const all: any[] = [];
+      for (let p = 1; p <= 50; p++) {
+        const params: any = { page: p, per_page: 500 };
+        if (search) params.search = search;
+        if (filters.category_id) params.category_id = filters.category_id;
+        if (filters.location_id) params.location_id = filters.location_id;
+        if (filters.status) params.status = filters.status;
+        if (filters.condition) params.condition = filters.condition;
+        const res: any = await inventoryApi.getItems(params);
+        const body = res.data;
+        all.push(...(body?.data || []));
+        if (!body?.meta || p >= body.meta.last_page) break;
+      }
+      exportInventoryExcel(all);
+    } finally {
+      setExporting(false);
+    }
   };
 
   const totalPages = meta?.last_page || 1;
@@ -148,7 +166,12 @@ export default function InventoryPage() {
           <p className="text-muted-foreground">Manage assets and stock items.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={exportCsv}><Download className="w-4 h-4 mr-2" />Export</Button>
+          {can('inventory', 'export') && (
+            <Button variant="outline" onClick={exportExcel} disabled={exporting}><Download className="w-4 h-4 mr-2" />{exporting ? 'Exporting…' : 'Export Excel'}</Button>
+          )}
+          {can('inventory', 'create') && (
+            <Button variant="outline" asChild><Link href="/operations/inventory/import"><Upload className="w-4 h-4 mr-2" />Import</Link></Button>
+          )}
           <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Add Item</Button>
         </div>
       </div>
@@ -197,6 +220,7 @@ export default function InventoryPage() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10"></TableHead>
                 <TableHead>Asset Tag</TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Category</TableHead>
@@ -209,12 +233,16 @@ export default function InventoryPage() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow><TableCell colSpan={8} className="text-center py-8">Loading...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} className="text-center py-8">Loading...</TableCell></TableRow>
               ) : items.length === 0 ? (
-                <TableRow><TableCell colSpan={8} className="text-center py-8">No items found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} className="text-center py-8">No items found</TableCell></TableRow>
               ) : (
                 items.map((item) => (
-                  <TableRow key={item.id}>
+                  <React.Fragment key={item.id}>
+                  <TableRow className="cursor-pointer hover:bg-muted/50" onClick={() => setExpanded((e) => ({ ...e, [item.id]: !e[item.id] }))}>
+                    <TableCell className="w-10">
+                      {expanded[item.id] ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
+                    </TableCell>
                     <TableCell className="font-mono text-xs">{item.asset_tag}</TableCell>
                     <TableCell className="font-medium">{item.name}</TableCell>
                     <TableCell>{item.category?.name || '-'}</TableCell>
@@ -222,13 +250,56 @@ export default function InventoryPage() {
                     <TableCell>{item.quantity}</TableCell>
                     <TableCell><Badge variant="outline">{item.condition}</Badge></TableCell>
                     <TableCell><Badge variant={statusVariant(item.status) as any}>{item.status}</Badge></TableCell>
-                    <TableCell className="text-right space-x-1">
+                    <TableCell className="text-right space-x-1" onClick={(e) => e.stopPropagation()}>
                       <Button variant="ghost" size="icon" asChild>
                         <Link href={`/operations/inventory/${item.id}`}><Eye className="w-4 h-4" /></Link>
                       </Button>
                       <Button variant="ghost" size="icon" onClick={() => openEdit(item)}><Edit className="w-4 h-4" /></Button>
+                      {can('inventory', 'delete') && (
+                        <Button variant="ghost" size="icon" className="text-red-600" onClick={() => handleDelete(item)}><Trash2 className="w-4 h-4" /></Button>
+                      )}
                     </TableCell>
                   </TableRow>
+                  {expanded[item.id] && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={9} className="p-0">
+                        <div className="p-4 ml-8 border-l-2 border-primary/20 space-y-2">
+                          <h4 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">
+                            Individual assets ({item.quantity})
+                          </h4>
+                          <div className="max-h-72 overflow-y-auto rounded-md border bg-card">
+                            <Table>
+                              <TableHeader className="bg-muted/30">
+                                <TableRow>
+                                  <TableHead className="w-16">No.</TableHead>
+                                  <TableHead>Asset code</TableHead>
+                                  <TableHead>Name</TableHead>
+                                  <TableHead>Category</TableHead>
+                                  <TableHead>Location</TableHead>
+                                  <TableHead>Condition</TableHead>
+                                  <TableHead>Status</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {unitCodes(item.asset_tag, item.quantity).map((u) => (
+                                  <TableRow key={u.code}>
+                                    <TableCell className="text-muted-foreground">{u.no} of {item.quantity}</TableCell>
+                                    <TableCell className="font-mono text-xs">{u.code}</TableCell>
+                                    <TableCell>{item.name}</TableCell>
+                                    <TableCell>{item.category?.name || '-'}</TableCell>
+                                    <TableCell>{item.location?.name || '-'}</TableCell>
+                                    <TableCell><Badge variant="outline">{item.condition}</Badge></TableCell>
+                                    <TableCell><Badge variant={statusVariant(item.status) as any}>{item.status}</Badge></TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  </React.Fragment>
                 ))
               )}
             </TableBody>

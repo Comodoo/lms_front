@@ -1,5 +1,6 @@
 'use client';
 
+import { isHrUser } from '@/lib/hr-role';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -63,7 +64,10 @@ export default function OperationsLayout({ children }: { children: React.ReactNo
     }
   }, [mounted, isLoading, isAuthenticated, user, router, canAccessOperationsRoutes]);
 
-  const visibleNavigation = navigation.filter((item) => !item.module || can(item.module, item.action!));
+  const hrUser = isHrUser(user?.roles);
+  const visibleNavigation = navigation
+    .filter((item) => !item.module || can(item.module, item.action!))
+    .map((item) => (item.href === '/operations/hr' && !hrUser ? { ...item, name: 'Staff' } : item));
 
   // Typing a URL is not a way around the menu: the page needs the same permission as its menu entry.
   const blockedBy = navigation

@@ -1,5 +1,6 @@
 'use client';
 
+import { isHrUser } from '@/lib/hr-role';
 import { confirmAction, showError } from '@/lib/confirm';
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
@@ -37,7 +38,7 @@ const typeLabel = (t: string) => t.replace(/_/g, ' ');
 const EMPLOYMENT_STATUSES = ['active', 'on_leave', 'suspended', 'resigned', 'terminated', 'retired'];
 
 export default function HrPage() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const [profiles, setProfiles] = useState<any[]>([]);
   const [meta, setMeta] = useState<any>(null);
   const [departments, setDepartments] = useState<any[]>([]);
@@ -156,7 +157,7 @@ export default function HrPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">HR Profiles</h1>
+          <h1 className="text-3xl font-bold">{isHrUser(user?.roles) ? 'HR Profiles' : 'Staff'}</h1>
           <p className="text-muted-foreground">Manage staff HR records.</p>
         </div>
         <div className="flex gap-2">

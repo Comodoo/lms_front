@@ -283,6 +283,10 @@ export const paymentsApi = {
     return apiFetch<{ message: string }>(`/payments/${id}/send-receipt`, { method: 'POST' });
   },
 
+  async unverifyPayment(id: string | number, data: { reason?: string } = {}) {
+    return apiFetch(`/payments/${id}/unverify`, { method: 'POST', body: JSON.stringify(data) });
+  },
+
   async verifyCashPayment(id: string, data: any) {
     return apiFetch(`/payments/${id}/verify-cash`, {
       method: 'POST',

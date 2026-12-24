@@ -13,12 +13,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Search, Download, TrendingUp, CheckCircle, DollarSign, Plus, MoreHorizontal, Edit, Trash2, XCircle, Loader2 } from 'lucide-react';
+import { Search, Download, Printer, TrendingUp, CheckCircle, DollarSign, Plus, MoreHorizontal, Edit, Trash2, XCircle, Loader2 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { apiClient } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import Swal from 'sweetalert2';
-import { StudentPaymentTable } from '@/components/accountant/student-payment-table';
+import { StudentPaymentTable, toReceiptItem } from '@/components/accountant/student-payment-table';
+import { printReceipts } from '@/lib/print-receipts';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -199,6 +200,12 @@ export function PaymentsWorkspace({ reportsHref }: { reportsHref?: string }) {
   const markApproved = (paymentId: number) => {
     setPayments((prev) =>
       prev.map((p) => (p.id === paymentId ? { ...p, status: 'completed', paid_at: new Date().toISOString() } : p))
+    );
+  };
+
+  const markDisapproved = (paymentId: number) => {
+    setPayments((prev) =>
+      prev.map((p) => (p.id === paymentId ? { ...p, status: 'pending', paid_at: null } : p))
     );
   };
 
@@ -424,11 +431,23 @@ export function PaymentsWorkspace({ reportsHref }: { reportsHref?: string }) {
 
           <Card>
             <CardHeader>
-              <CardTitle>Recent Transactions</CardTitle>
-              <CardDescription>Payments grouped by student. Expand a row for details and approval.</CardDescription>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <CardTitle>Recent Transactions</CardTitle>
+                  <CardDescription>Payments grouped by student. Expand a row for details, approval and receipts.</CardDescription>
+                </div>
+                <Button
+                  variant="outline"
+                  disabled={!filteredPayments.some((p) => p.status === 'completed')}
+                  onClick={() => printReceipts(filteredPayments.filter((p) => p.status === 'completed').map(toReceiptItem))}
+                >
+                  <Printer className="w-4 h-4 mr-2" />
+                  Print all receipts ({filteredPayments.filter((p) => p.status === 'completed').length})
+                </Button>
+              </div>
             </CardHeader>
             <CardContent>
-              <StudentPaymentTable payments={filteredPayments} onApproved={markApproved} />
+              <StudentPaymentTable payments={filteredPayments} onApproved={markApproved} onDisapproved={markDisapproved} />
             </CardContent>
           </Card>
         </TabsContent>

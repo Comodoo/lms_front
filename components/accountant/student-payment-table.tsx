@@ -2,18 +2,21 @@
 
 import React, { useState } from 'react';
 import Swal from 'sweetalert2';
-import { CheckCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { CheckCircle, ChevronDown, ChevronUp, Printer, Undo2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Pagination, PaginationContent, PaginationItem, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { paymentsApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { printReceipts, ReceiptItem } from '@/lib/print-receipts';
 
 interface StudentPaymentTableProps {
   payments: any[];
   /** Called after the backend confirms an approval, so the page can update its data. */
   onApproved: (paymentId: number) => void;
+  /** Called after an approval is reversed, so the payment goes back to pending. */
+  onDisapproved?: (paymentId: number) => void;
   /** Show only this many students, most recent activity first. */
   limit?: number;
   pageSize?: number;
@@ -61,6 +64,11 @@ function groupByStudent(payments: any[]) {
   }).sort((a, b) => b.latest - a.latest);
 }
 
+/** The data a printed receipt needs, for one payment. */
+export function toReceiptItem(payment: any): ReceiptItem {
+  return { payment, studentName: studentName(payment), registrationNumber: registrationNumber(payment) };
+}
+
 function summaryBadge(totalDue: number, totalPaid: number) {
   if (totalDue > 0 && totalPaid >= totalDue) return <Badge className="bg-green-100 text-green-800 border-green-200">Fully Paid</Badge>;
   if (totalPaid > 0) return <Badge className="bg-blue-100 text-blue-800 border-blue-200">Partially Paid</Badge>;
@@ -73,7 +81,7 @@ const statusClasses: Record<string, string> = {
   failed: 'text-red-700 bg-red-50 border-red-200',
 };
 
-export function StudentPaymentTable({ payments, onApproved, limit, pageSize = 10 }: StudentPaymentTableProps) {
+export function StudentPaymentTable({ payments, onApproved, onDisapproved, limit, pageSize = 10 }: StudentPaymentTableProps) {
   const { can } = useAuth();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [currentPage, setCurrentPage] = useState(1);
@@ -106,6 +114,32 @@ export function StudentPaymentTable({ payments, onApproved, limit, pageSize = 10
     }
     onApproved(payment.id);
     Swal.fire('Approved', 'The payment has been marked as completed.', 'success');
+  };
+
+  const disapprove = async (payment: any, name: string) => {
+    const confirmation = await Swal.fire({
+      title: 'Disapprove payment?',
+      text: `TSH ${Number(payment.amount).toLocaleString()} from ${name} will go back to pending.`,
+      icon: 'warning',
+      input: 'text',
+      inputPlaceholder: 'Reason (optional), e.g. approved the wrong student',
+      showCancelButton: true,
+      confirmButtonColor: '#dc2626',
+      confirmButtonText: 'Yes, disapprove',
+      reverseButtons: true,
+    });
+    if (!confirmation.isConfirmed) return;
+
+    setApprovingId(payment.id);
+    const res: any = await paymentsApi.unverifyPayment(payment.id, { reason: confirmation.value || undefined });
+    setApprovingId(null);
+
+    if (res.error) {
+      Swal.fire('Error', res.error, 'error');
+      return;
+    }
+    onDisapproved?.(payment.id);
+    Swal.fire('Done', 'The approval has been reversed. The payment is pending again.', 'success');
   };
 
   return (
@@ -161,9 +195,21 @@ export function StudentPaymentTable({ payments, onApproved, limit, pageSize = 10
                     <TableRow className="hover:bg-transparent">
                       <TableCell colSpan={7} className="p-0">
                         <div className="p-4 ml-8 border-l-2 border-primary/20 space-y-3">
-                          <h4 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
-                            Transaction Details ({student.payments.length})
-                          </h4>
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">
+                              Transaction Details ({student.payments.length})
+                            </h4>
+                            {student.payments.some((p) => p.status === 'completed') && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => printReceipts(student.payments.filter((p) => p.status === 'completed').map(toReceiptItem))}
+                              >
+                                <Printer className="h-4 w-4 mr-2" />
+                                Print all receipts ({student.payments.filter((p) => p.status === 'completed').length})
+                              </Button>
+                            )}
+                          </div>
                           <div className="rounded-md border bg-card">
                             <Table>
                               <TableHeader className="bg-muted/30">
@@ -196,6 +242,19 @@ export function StudentPaymentTable({ payments, onApproved, limit, pageSize = 10
                                           <CheckCircle className="h-4 w-4 mr-2" />
                                           {approvingId === payment.id ? 'Approving…' : 'Approve'}
                                         </Button>
+                                      ) : payment.status === 'completed' ? (
+                                        <div className="flex justify-end gap-2">
+                                          <Button size="sm" variant="outline" onClick={() => printReceipts([toReceiptItem(payment)])}>
+                                            <Printer className="h-4 w-4 mr-2" />
+                                            Print
+                                          </Button>
+                                          {can('payments', 'verify') && onDisapproved && (
+                                            <Button size="sm" variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" disabled={approvingId !== null} onClick={() => disapprove(payment, student.name)}>
+                                              <Undo2 className="h-4 w-4 mr-2" />
+                                              Disapprove
+                                            </Button>
+                                          )}
+                                        </div>
                                       ) : (
                                         <span className="text-muted-foreground">—</span>
                                       )}

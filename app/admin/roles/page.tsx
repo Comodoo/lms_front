@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/lib/confirm';
 import { useState, useEffect, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -236,7 +237,7 @@ export default function AdminRolesPage() {
   };
 
   const deleteRole = async (role: RoleRecord) => {
-    if (!confirm(`Delete role "${role.name}"? Users assigned it will lose its permissions.`)) return;
+    if (!(await confirmAction({ title: `Delete role "${role.name}"?`, text: 'Users assigned it will lose its permissions.' }))) return;
     try {
       const res: any = await rolesApi.delete(role.id);
       if (res.error) throw new Error(res.error);

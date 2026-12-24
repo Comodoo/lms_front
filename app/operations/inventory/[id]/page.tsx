@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/lib/confirm';
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -128,7 +129,7 @@ export default function InventoryDetailPage() {
             <Button size="sm" variant="outline" onClick={() => { setTransferForm({ to_location_id: '', quantity: item.quantity, remarks: '' }); setTransferOpen(true); }}>Transfer</Button>
             <Button size="sm" variant="outline" onClick={() => { setReturnForm({ quantity: item.quantity, location_id: String(item.location_id), condition: item.condition, remarks: '' }); setReturnOpen(true); }}>Return</Button>
             <Button size="sm" variant="outline" onClick={() => runAction(() => inventoryApi.repair(item.id, { remarks: 'Sent for repair' }))}>Repair</Button>
-            <Button size="sm" variant="destructive" onClick={() => { if (confirm('Mark as lost?')) runAction(() => inventoryApi.markLost(item.id, { quantity: item.quantity, remarks: 'Marked lost' })); }}>Mark Lost</Button>
+            <Button size="sm" variant="destructive" onClick={async () => { if (await confirmAction({ title: 'Mark as lost?', text: 'The item will be recorded as lost.', confirmText: 'Yes, mark lost' })) runAction(() => inventoryApi.markLost(item.id, { quantity: item.quantity, remarks: 'Marked lost' })); }}>Mark Lost</Button>
             <Button size="sm" variant="destructive" onClick={() => { setDisposeForm({ quantity: item.quantity, remarks: '' }); setDisposeOpen(true); }}>Dispose</Button>
             <Button size="sm" variant="outline" onClick={() => { setAuditForm({ audit_date: new Date().toISOString().slice(0, 10), location_id: String(item.location_id), expected_quantity: item.quantity, counted_quantity: item.quantity, condition: item.condition, remarks: '' }); setAuditOpen(true); }}>Audit</Button>
           </CardContent>

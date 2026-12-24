@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/lib/confirm';
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -118,7 +119,7 @@ export default function InventoryPage() {
   };
 
   const handleDelete = async (id: any) => {
-    if (!confirm('Delete this item?')) return;
+    if (!(await confirmAction({ title: 'Delete this item?', text: 'This cannot be undone.' }))) return;
     await inventoryApi.deleteItem(id);
     fetchItems();
   };

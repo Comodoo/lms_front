@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/lib/confirm';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -224,14 +225,14 @@ export default function AdminStaffPage() {
   };
 
   const handleDeleteEmployee = async (e: Staff) => {
-    if (!confirm(`Delete ${e.first_name} ${e.last_name} from HR? This cannot be undone.`)) return;
+    if (!(await confirmAction({ title: `Delete ${e.first_name} ${e.last_name}?`, text: 'They will be removed from HR. This cannot be undone.' }))) return;
     const res: any = await hrApi.deleteProfile(e.hrProfileId!);
     if (res?.error) toast.error(describeApiError(res));
     else { toast.success('Employee deleted'); fetchEmployees(); }
   };
 
   const handleResetPassword = async (staff: Staff) => {
-    if (!confirm(`Reset the password for ${staff.first_name} ${staff.last_name} to ${DEFAULT_STAFF_PASSWORD}?`)) return;
+    if (!(await confirmAction({ title: 'Reset password?', text: `${staff.first_name} ${staff.last_name}'s password will be set to ${DEFAULT_STAFF_PASSWORD} and must be changed at next login.`, confirmText: 'Yes, reset it', danger: false }))) return;
     const res: any = await staffApi.resetPassword(staff.id);
     if (res?.error) toast.error(describeApiError(res));
     else toast.success(`Password reset to ${DEFAULT_STAFF_PASSWORD}. It must be changed at next login.`);
@@ -328,7 +329,7 @@ export default function AdminStaffPage() {
 
   const handleDelete = async (id: string) => {
     if (!guardDelete()) return;
-    if (confirm('Are you sure you want to delete this staff member? Their HR record is kept.')) {
+    if (await confirmAction({ title: 'Delete this staff member?', text: 'Their login is removed. Their HR record is kept.' })) {
       const res = await staffApi.delete(id);
       if (res.error) {
         toast.error(describeApiError(res));

@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction, showError } from '@/lib/confirm';
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -61,9 +62,9 @@ export default function HrPage() {
   }, []);
 
   const handleDelete = async (p: any) => {
-    if (!confirm(`Delete ${[p.first_name, p.last_name].filter(Boolean).join(' ') || 'this employee'} from HR? This also removes their documents and leave records.`)) return;
+    if (!(await confirmAction({ title: `Delete ${[p.first_name, p.last_name].filter(Boolean).join(' ') || 'this employee'}?`, text: 'This also removes their documents and leave records.' }))) return;
     const res: any = await hrApi.deleteProfile(p.id);
-    if (res?.error) { alert(res.error); return; }
+    if (res?.error) { showError(res.error); return; }
     fetchProfiles();
   };
 

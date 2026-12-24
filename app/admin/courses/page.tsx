@@ -125,6 +125,15 @@ interface Instructor {
   email: string;
 }
 
+// Courses store the semester as 1/2 (older rows may hold semester_one / semester_two).
+function formatSemester(value?: string | number | null) {
+  if (value === undefined || value === null || value === '') return '—';
+  const v = String(value).toLowerCase();
+  if (v === '1' || v === 'semester_one') return 'Semester 1';
+  if (v === '2' || v === 'semester_two') return 'Semester 2';
+  return String(value);
+}
+
 export default function AdminCoursesPage() {
   const [activeTab, setActiveTab] = useState('courses');
   const [searchTerm, setSearchTerm] = useState('');
@@ -757,6 +766,7 @@ export default function AdminCoursesPage() {
                       <th className="text-left py-2 px-3 font-medium text-muted-foreground text-[10px] uppercase">Course Name</th>
                       <th className="text-left py-2 px-3 font-medium text-muted-foreground text-[10px] uppercase">Department</th>
                       <th className="text-left py-2 px-3 font-medium text-muted-foreground text-[10px] uppercase">Program</th>
+                      <th className="text-left py-2 px-3 font-medium text-muted-foreground text-[10px] uppercase">Semester</th>
                       <th className="text-left py-2 px-3 font-medium text-muted-foreground text-[10px] uppercase">Status</th>
                       <th className="text-left py-2 px-3 font-medium text-muted-foreground text-[10px] uppercase">Instructor</th>
                       <th className="text-left py-2 px-3 font-medium text-muted-foreground text-[10px] uppercase">Actions</th>
@@ -776,6 +786,7 @@ export default function AdminCoursesPage() {
                     </td>
                     <td className="py-2 px-3 text-xs">{course.department_name}</td>
                     <td className="py-2 px-3 text-xs">{course.program_name}</td>
+                    <td className="py-2 px-3 text-xs whitespace-nowrap">{formatSemester(course.semester)}</td>
                     <td className="py-2 px-3">{getStatusBadge(course.status)}</td>
                     <td className="py-2 px-3 text-muted-foreground">
                       {course.instructor_name || 'Unassigned'}

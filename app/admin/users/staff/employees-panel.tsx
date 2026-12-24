@@ -44,11 +44,13 @@ export function EmployeesPanel({ roles, onChanged }: { roles: RoleRecord[]; onCh
     setLoading(true);
     try {
       const res: any = await staffApi.getEmployees({ page, per_page: 10, search, access: access === 'all' ? '' : access });
-      setSummary(res.summary);
-      setRows(res.employees?.data || []);
-      setLastPage(res.employees?.last_page || 1);
+      if (res?.error) throw new Error(res.error);
+      const body = res?.data ?? {};
+      if (body.summary) setSummary(body.summary);
+      setRows(body.employees?.data || []);
+      setLastPage(body.employees?.last_page || 1);
     } catch (e) {
-      toast.error(describeApiError(e));
+      toast.error(e instanceof Error ? e.message : describeApiError(e));
     } finally {
       setLoading(false);
     }
@@ -76,13 +78,14 @@ export function EmployeesPanel({ roles, onChanged }: { roles: RoleRecord[]; onCh
     setSaving(true);
     setError(null);
     try {
-      await staffApi.grantAccess(target.id, { email, role, role_ids: roleIds });
+      const res: any = await staffApi.grantAccess(target.id, { email, role, role_ids: roleIds });
+      if (res?.error) throw new Error(res.error);
       toast.success(`Access created. Default password: ${DEFAULT_STAFF_PASSWORD} (changed at first login)`);
       setTarget(null);
       await load();
       onChanged?.();
     } catch (e) {
-      setError(describeApiError(e));
+      setError(e instanceof Error ? e.message : describeApiError(e));
     } finally {
       setSaving(false);
     }
@@ -92,11 +95,12 @@ export function EmployeesPanel({ roles, onChanged }: { roles: RoleRecord[]; onCh
     if (!row.user) return;
     if (!confirm(`Reset the password for ${row.first_name} ${row.last_name} to the default?`)) return;
     try {
-      await staffApi.resetPassword(row.user.id);
+      const res: any = await staffApi.resetPassword(row.user.id);
+      if (res?.error) throw new Error(res.error);
       toast.success(`Password reset to ${DEFAULT_STAFF_PASSWORD}. They must change it at next login.`);
       await load();
     } catch (e) {
-      toast.error(describeApiError(e));
+      toast.error(e instanceof Error ? e.message : describeApiError(e));
     }
   };
 

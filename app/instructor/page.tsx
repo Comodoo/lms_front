@@ -53,12 +53,11 @@ export default function InstructorDashboard() {
   const avgGpa = examResults.length > 0 ? totalPoints / examResults.length : 0;
   let averageGradeLetter = 'N/A';
   if (avgGpa > 0) {
-    if (avgGpa >= 4.5) averageGradeLetter = 'A';
-    else if (avgGpa >= 3.5) averageGradeLetter = 'B+';
+    if (avgGpa >= 3.5) averageGradeLetter = 'A';
     else if (avgGpa >= 2.5) averageGradeLetter = 'B';
     else if (avgGpa >= 1.5) averageGradeLetter = 'C';
     else if (avgGpa >= 0.5) averageGradeLetter = 'D';
-    else averageGradeLetter = 'E';
+    else averageGradeLetter = 'F';
   }
 
   useEffect(() => {

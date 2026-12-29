@@ -112,11 +112,10 @@ export default function StudentDashboard() {
     
     // Standard GPA mapping
     let gradePoint = 0;
-    if (score >= 70) gradePoint = 5.0;
-    else if (score >= 60) gradePoint = 4.0;
-    else if (score >= 50) gradePoint = 3.0;
-    else if (score >= 40) gradePoint = 2.0;
-    else if (score >= 35) gradePoint = 1.0;
+    if (score >= 80) gradePoint = 4.0;
+    else if (score >= 65) gradePoint = 3.0;
+    else if (score >= 50) gradePoint = 2.0;
+    else if (score >= 40) gradePoint = 1.0;
     else gradePoint = 0.0;
     
     totalCredits += credit;

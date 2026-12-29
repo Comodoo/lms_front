@@ -243,17 +243,11 @@ export interface GradePoint {
 }
 
 export const DEFAULT_GRADE_SCALE: GradePoint[] = [
-  { grade: 'A', points: 4.0, minScore: 70, maxScore: 100 },
-  { grade: 'A-', points: 3.7, minScore: 65, maxScore: 69 },
-  { grade: 'B+', points: 3.3, minScore: 60, maxScore: 64 },
-  { grade: 'B', points: 3.0, minScore: 55, maxScore: 59 },
-  { grade: 'B-', points: 2.7, minScore: 50, maxScore: 54 },
-  { grade: 'C+', points: 2.3, minScore: 45, maxScore: 49 },
-  { grade: 'C', points: 2.0, minScore: 40, maxScore: 44 },
-  { grade: 'C-', points: 1.7, minScore: 35, maxScore: 39 },
-  { grade: 'D+', points: 1.3, minScore: 30, maxScore: 34 },
-  { grade: 'D', points: 1.0, minScore: 25, maxScore: 29 },
-  { grade: 'F', points: 0.0, minScore: 0, maxScore: 24 },
+  { grade: 'A', points: 4.0, minScore: 80, maxScore: 100 },
+  { grade: 'B', points: 3.0, minScore: 65, maxScore: 79 },
+  { grade: 'C', points: 2.0, minScore: 50, maxScore: 64 },
+  { grade: 'D', points: 1.0, minScore: 40, maxScore: 49 },
+  { grade: 'F', points: 0.0, minScore: 0, maxScore: 39 },
   { grade: 'I', points: 0.0, minScore: 0, maxScore: 0 }, // Incomplete
   { grade: 'W', points: 0.0, minScore: 0, maxScore: 0 }, // Withdrawn
 ];

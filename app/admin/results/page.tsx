@@ -24,7 +24,7 @@ import {
 } from '@/components/ui/select';
 import { useResults } from '@/lib/results-context';
 import { useAuth } from '@/lib/auth-context';
-import { Search, Filter, TrendingUp, AlertTriangle, CheckCircle, XCircle, Eye, Download, Settings, Info, Send, Ban } from 'lucide-react';
+import { Search, Filter, TrendingUp, AlertTriangle, CheckCircle, XCircle, Eye, Download, Settings, Info, Send, Ban, Upload } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
@@ -309,6 +309,12 @@ export default function AdminResultsPage() {
               </div>
             </PopoverContent>
           </Popover>
+          {can('results', 'create') && (
+            <Button onClick={() => router.push('/admin/results/upload')}>
+              <Upload className="w-4 h-4 mr-2" />
+              Upload Results
+            </Button>
+          )}
           <Button variant="outline" onClick={() => router.push('/admin/dashboard')}>
             Back to Dashboard
           </Button>

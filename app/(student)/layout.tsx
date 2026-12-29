@@ -18,7 +18,6 @@ import {
     ChevronDown,
     ChevronRight,
     Circle,
-    ClipboardList,
     CreditCard,
     LayoutDashboard,
     LogOut,
@@ -49,7 +48,6 @@ const navigation: NavItem[] = [
       { name: 'My Courses Result', href: '/academics/results' },
     ],
   },
-  { name: 'Online Registration', href: '/registration', icon: ClipboardList },
   { name: 'Finance', href: '/finance', icon: CreditCard },
 ];
 

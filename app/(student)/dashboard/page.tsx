@@ -205,14 +205,9 @@ export default function StudentDashboard() {
         <div className="text-center space-y-2">
           <h2 className="text-2xl font-bold">Welcome to Zanzibar Metropolitan College (ZMC)!</h2>
           <p className="text-muted-foreground max-w-md mx-auto">
-            It looks like you haven't applied for a program yet. Please complete your academic registration to continue.
+            Your student record is not ready yet. Please contact the college administration to have your registration completed.
           </p>
         </div>
-        <Link href="/registration">
-          <Button size="lg" className="px-8">
-            Start Registration
-          </Button>
-        </Link>
       </div>
     );
   }

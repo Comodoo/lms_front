@@ -479,8 +479,56 @@ export const registrationsApi = {
   },
 };
 
+export interface ExamResultImportRow {
+  row: number;
+  registration_number: string;
+  student: string | null;
+  course_code: string;
+  course: string | null;
+  academic_year: string;
+  semester: string | null;
+  cat1: number | null;
+  cat2: number | null;
+  assignment: number | null;
+  final_exam: number | null;
+  total: number | null;
+  grade: string | null;
+  status: 'create' | 'update' | 'error';
+  errors: string[];
+}
+
+export interface ExamResultImportResult {
+  dry_run: boolean;
+  rows: ExamResultImportRow[];
+  summary: { total: number; create: number; update: number; error: number };
+  created: number;
+  updated: number;
+  skipped: number;
+  message: string;
+}
+
+export interface ExamResultImportOptions {
+  status: 'draft' | 'submitted' | 'published';
+  academic_year?: string;
+  semester?: string;
+  scope?: Record<string, string>;
+}
+
 // Exam Results API
 export const examResultsApi = {
+  /** Students paired with their program's courses, for the upload spreadsheet. */
+  async template(params?: Record<string, any>) {
+    return apiFetch<{ rows: Record<string, any>[]; truncated: boolean }>(`/exam-results/template${buildQuery(params)}`);
+  },
+
+  /** dryRun = preview exactly what would be saved, without saving. */
+  async bulkImport(rows: Record<string, unknown>[], options: ExamResultImportOptions, dryRun: boolean) {
+    return apiFetch<ExamResultImportResult>('/exam-results/bulk-import', {
+      method: 'POST',
+      body: JSON.stringify({ rows, dry_run: dryRun, ...options }),
+    });
+  },
+
   async getAll(options?: PaginationOptions) {
     if (options?.page !== undefined || options?.per_page !== undefined) {
       const params = new URLSearchParams();

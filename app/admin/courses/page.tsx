@@ -34,7 +34,7 @@ import {
 } from '@/components/ui/pagination';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { coursesApi, creditsApi, departmentsApi, programsApi } from '@/lib/api';
+import { coursesApi, creditsApi, departmentsApi, programsApi, staffApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import {
     BookOpen,
@@ -94,6 +94,7 @@ interface Department {
   code: string;
   name: string;
   head_of_department?: string;
+  head_user_id?: number | null;
   description?: string;
   is_active: boolean;
   created_at: string;
@@ -157,7 +158,7 @@ export default function AdminCoursesPage() {
   
   // Form states
   const [creditForm, setCreditForm] = useState({ code: '', name: '', value: 1.0, description: '', is_active: true });
-  const [deptForm, setDeptForm] = useState({ code: '', name: '', head_of_department: '', description: '', is_active: true });
+  const [deptForm, setDeptForm] = useState({ code: '', name: '', head_user_id: '', description: '', is_active: true });
   const [courseForm, setCourseForm] = useState({ code: '', name: '', description: '', instructor_id: '', credit_id: '', department_id: '', program_id: '', semester: '', status: 'active' });
   
   const { isAuthenticated, isLoading: authLoading } = useAuth();
@@ -188,6 +189,7 @@ export default function AdminCoursesPage() {
     if (isAuthenticated) {
       loadCourses();
       loadDepartments();
+      loadHodStaff();
       loadPrograms();
       loadCredits();
       loadInstructors();
@@ -218,6 +220,14 @@ export default function AdminCoursesPage() {
     setLoading(false);
   };
 
+  // Staff who hold the Head of Department role: only they can be chosen as a department head.
+  const [hodStaff, setHodStaff] = useState<any[]>([]);
+  const loadHodStaff = async () => {
+    const response: any = await staffApi.getAll();
+    const list = Array.isArray(response?.data) ? response.data : [];
+    setHodStaff(list.filter((u: any) => (u.roles || []).some((r: any) => r.id === 'HOD')));
+  };
+
   const loadDepartments = async () => {
     const response: any = await departmentsApi.getAll();
     if (response.data && Array.isArray(response.data)) {
@@ -243,13 +253,13 @@ export default function AdminCoursesPage() {
     });
 
     if (result.isConfirmed) {
-      const response: any = await departmentsApi.create(deptForm);
+      const response: any = await departmentsApi.create({ ...deptForm, head_user_id: deptForm.head_user_id || null });
       if (response.error) {
         Swal.fire('Error!', response.error, 'error');
       } else {
         Swal.fire('Created!', 'Department has been created.', 'success');
         setIsDeptCreateDialogOpen(false);
-        setDeptForm({ code: '', name: '', head_of_department: '', description: '', is_active: true });
+        setDeptForm({ code: '', name: '', head_user_id: '', description: '', is_active: true });
         loadDepartments();
       }
     }
@@ -268,14 +278,14 @@ export default function AdminCoursesPage() {
     });
 
     if (result.isConfirmed) {
-      const response: any = await departmentsApi.update(selectedDepartment.id, deptForm);
+      const response: any = await departmentsApi.update(selectedDepartment.id, { ...deptForm, head_user_id: deptForm.head_user_id || null });
       if (response.error) {
         Swal.fire('Error!', response.error, 'error');
       } else {
         Swal.fire('Updated!', 'Department has been updated.', 'success');
         setIsDeptEditDialogOpen(false);
         setSelectedDepartment(null);
-        setDeptForm({ code: '', name: '', head_of_department: '', description: '', is_active: true });
+        setDeptForm({ code: '', name: '', head_user_id: '', description: '', is_active: true });
         loadDepartments();
       }
     }
@@ -948,7 +958,7 @@ export default function AdminCoursesPage() {
                                   setDeptForm({
                                     code: dept.code,
                                     name: dept.name,
-                                    head_of_department: dept.head_of_department || '',
+                                    head_user_id: dept.head_user_id ? String(dept.head_user_id) : '',
                                     description: dept.description || '',
                                     is_active: dept.is_active
                                   });
@@ -1450,12 +1460,22 @@ export default function AdminCoursesPage() {
             </div>
             <div className="space-y-2">
               <label className="text-[11px] font-medium uppercase text-muted-foreground">Head of Department</label>
-              <Input 
-                placeholder="e.g., Dr. John Smith" 
-                value={deptForm.head_of_department}
-                onChange={(e) => setDeptForm({ ...deptForm, head_of_department: e.target.value })}
-                className="h-8 text-xs"
-              />
+              <Select value={deptForm.head_user_id || 'none'} onValueChange={(value) => setDeptForm({ ...deptForm, head_user_id: value === 'none' ? '' : value })}>
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue placeholder="Select head of department" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none" className="text-xs">No head assigned</SelectItem>
+                  {hodStaff.map((u: any) => (
+                    <SelectItem key={u.id} value={String(u.id)} className="text-xs">
+                      {u.first_name} {u.last_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {hodStaff.length === 0 && (
+                <p className="text-[11px] text-muted-foreground">No staff has the Head of Department role yet. Give the role in Users, then Staff, first.</p>
+              )}
             </div>
             <div className="space-y-2">
               <label className="text-[11px] font-medium uppercase text-muted-foreground">Description</label>
@@ -1502,11 +1522,22 @@ export default function AdminCoursesPage() {
             </div>
             <div className="space-y-2">
               <label className="text-[11px] font-medium uppercase text-muted-foreground">Head of Department</label>
-              <Input 
-                value={deptForm.head_of_department}
-                onChange={(e) => setDeptForm({ ...deptForm, head_of_department: e.target.value })}
-                className="h-8 text-xs"
-              />
+              <Select value={deptForm.head_user_id || 'none'} onValueChange={(value) => setDeptForm({ ...deptForm, head_user_id: value === 'none' ? '' : value })}>
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue placeholder="Select head of department" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none" className="text-xs">No head assigned</SelectItem>
+                  {hodStaff.map((u: any) => (
+                    <SelectItem key={u.id} value={String(u.id)} className="text-xs">
+                      {u.first_name} {u.last_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {hodStaff.length === 0 && (
+                <p className="text-[11px] text-muted-foreground">No staff has the Head of Department role yet. Give the role in Users, then Staff, first.</p>
+              )}
             </div>
             <div className="space-y-2">
               <label className="text-[11px] font-medium uppercase text-muted-foreground">Description</label>

@@ -24,7 +24,7 @@ import {
 } from '@/components/ui/select';
 import { useResults } from '@/lib/results-context';
 import { useAuth } from '@/lib/auth-context';
-import { Search, Filter, TrendingUp, AlertTriangle, CheckCircle, XCircle, Eye, Download, Settings, Info, Send, Ban, Upload } from 'lucide-react';
+import { Search, Filter, TrendingUp, AlertTriangle, CheckCircle, XCircle, Eye, Download, Settings, Info, Send, Ban, Upload, Printer } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
@@ -318,10 +318,11 @@ export default function AdminResultsPage() {
           <Button variant="outline" onClick={() => router.push('/admin/dashboard')}>
             Back to Dashboard
           </Button>
-          <Button variant="outline">
-            <Download className="w-4 h-4 mr-2" />
-            Export Report
+          <Button variant="outline" onClick={() => router.push('/admin/results/print')}>
+            <Printer className="w-4 h-4 mr-2" />
+            Print Results
           </Button>
+
         </div>
       </div>
 

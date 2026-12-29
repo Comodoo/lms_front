@@ -516,6 +516,14 @@ export interface ExamResultImportOptions {
 
 // Exam Results API
 export const examResultsApi = {
+  async broadsheet(params: Record<string, any>) {
+    return apiFetch<any>(`/exam-results/broadsheet${buildQuery(params)}`);
+  },
+
+  async broadsheetOptions(programId: string) {
+    return apiFetch<{ intakes: string[]; academic_years: string[] }>(`/exam-results/broadsheet-options${buildQuery({ program_id: programId })}`);
+  },
+
   /** Students paired with their program's courses, for the upload spreadsheet. */
   async template(params?: Record<string, any>) {
     return apiFetch<{ rows: Record<string, any>[]; truncated: boolean }>(`/exam-results/template${buildQuery(params)}`);

@@ -27,8 +27,9 @@ export interface ResultSheet {
   courses: SheetCourse[];
   rows: SheetRow[];
   modules: SheetModule[];
-  sit_status: { male: number; female: number; total: number };
+  sit_status: { male: number; female: number; unknown?: number; total: number };
   overall: { pass_pct: number; fail_pct: number };
+  hidden_unpublished?: number;
 }
 
 export const COMPONENT_LABELS: Record<string, string> = {
@@ -86,9 +87,12 @@ const STYLES = `
   .sign .line { border-top: 1px dotted #000; margin-bottom: 3px; height: 34px; }
   .sign .stamp { border: 1px dashed #777; height: 70px; width: 70px; margin: 0 auto 4px; border-radius: 50%; color: #999; font-weight: normal; font-size: 8px; display: flex; align-items: center; justify-content: center; }
   .printed { margin-top: 8px; font-size: 8px; color: #555; }
+  .sheet { page-break-after: always; }
+  .sheet:last-child { page-break-after: auto; }
 `;
 
-export function buildResultSheetHtml(sheet: ResultSheet, logo: string): string {
+/** One program's sheet (header, table, summary, signatures). */
+function sheetSection(sheet: ResultSheet, logo: string): string {
   const { meta, courses, rows, modules } = sheet;
 
   const headCols = courses
@@ -116,7 +120,7 @@ export function buildResultSheetHtml(sheet: ResultSheet, logo: string): string {
 
   const heading = [meta.program, meta.department && meta.department !== meta.program ? meta.department : ''].filter(Boolean);
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(sheetTitle(meta))}</title><style>${STYLES}</style></head><body>
+  return `
     <div class="head">
       <img src="${logo}" alt="">
       <div class="mid">
@@ -143,6 +147,7 @@ export function buildResultSheetHtml(sheet: ResultSheet, logo: string): string {
           <tbody>
             <tr><td class="l">MALE</td><td>${sheet.sit_status.male}</td></tr>
             <tr><td class="l">FEMALE</td><td>${sheet.sit_status.female}</td></tr>
+            ${sheet.sit_status.unknown ? `<tr><td class="l">NOT RECORDED</td><td>${sheet.sit_status.unknown}</td></tr>` : ''}
             <tr><td class="l"><b>TOTAL</b></td><td><b>${sheet.sit_status.total}</b></td></tr>
           </tbody>
         </table>
@@ -179,7 +184,14 @@ export function buildResultSheetHtml(sheet: ResultSheet, logo: string): string {
       <div><div class="line"></div>Deputy Principal Academic</div>
     </div>
     <div class="printed">Printed on ${esc(new Date().toLocaleString())}</div>
-  </body></html>`;
+  `;
+}
+
+/** All sheets in one document, each program starting on a new page. */
+export function buildResultSheetHtml(sheets: ResultSheet[], logo: string): string {
+  const title = sheets[0] ? sheetTitle(sheets[0].meta) : 'Results';
+  const body = sheets.map((sh) => `<section class="sheet">${sheetSection(sh, logo)}</section>`).join('');
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${STYLES}</style></head><body>${body || '<p style="padding:20px">No programs match these filters.</p>'}</body></html>`;
 }
 
 /** Prints an already built sheet from a hidden frame. */
@@ -212,29 +224,40 @@ export function printResultSheetHtml(html: string) {
   }
 }
 
-export function exportResultSheetExcel(sheet: ResultSheet) {
-  const { courses, rows, modules } = sheet;
-  const header1 = ['SN', "Candidate's Name", 'NACTVET Reg No', 'Examination No', 'Gender', ...courses.flatMap((c) => [`${c.code} ${c.name}`, 'Grade'])];
-  const data = rows.map((r) => [
-    r.sn, r.name, r.registration_number ?? '', r.exam_number ?? '', r.gender ?? '',
-    ...courses.flatMap((c) => {
-      const cell = r.scores[String(c.id)];
-      return cell ? [cell.score, cell.grade] : ['', ''];
-    }),
-  ]);
-
-  const summary = [
-    ['Module Code', 'Module Name', 'Total Sit', 'A', 'B', 'C', 'D', 'F', 'Pass No.', 'Pass %', 'Fail No.', 'Fail %'],
-    ...modules.map((m) => [m.code, m.name, m.sit, m.A, m.B, m.C, m.D, m.F, m.pass, m.pass_pct, m.fail, m.fail_pct]),
-    [],
-    ['Overall pass %', sheet.overall.pass_pct, 'Overall fail %', sheet.overall.fail_pct],
-    ['Male', sheet.sit_status.male, 'Female', sheet.sit_status.female, 'Total', sheet.sit_status.total],
-  ];
-
+export function exportResultSheetExcel(sheets: ResultSheet[]) {
   const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.aoa_to_sheet([[sheetTitle(sheet.meta)], [sheet.meta.program], [], header1, ...data]);
-  ws['!cols'] = [{ wch: 5 }, { wch: 32 }, { wch: 20 }, { wch: 26 }, { wch: 8 }, ...courses.flatMap(() => [{ wch: 14 }, { wch: 7 }])];
-  XLSX.utils.book_append_sheet(wb, ws, 'Results');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summary), 'Module summary');
-  XLSX.writeFile(wb, `results-${sheet.meta.program.replace(/[^a-z0-9]+/gi, '-')}.xlsx`);
+  const used = new Set<string>();
+  const name = (base: string, suffix = '') => {
+    let n = (base.replace(/[\\/?*\[\]:]/g, ' ').slice(0, 31 - suffix.length).trim() || 'Sheet') + suffix;
+    let k = 2;
+    while (used.has(n.toLowerCase())) n = `${n.slice(0, 28)} ${k++}`;
+    used.add(n.toLowerCase());
+    return n;
+  };
+
+  for (const sheet of sheets) {
+    const { courses, rows, modules } = sheet;
+    const header = ['SN', "Candidate's Name", 'NACTVET Reg No', 'Examination No', 'Gender', ...courses.flatMap((c) => [`${c.code} ${c.name}`, 'Grade'])];
+    const data = rows.map((r) => [
+      r.sn, r.name, r.registration_number ?? '', r.exam_number ?? '', r.gender ?? '',
+      ...courses.flatMap((c) => {
+        const cell = r.scores[String(c.id)];
+        return cell ? [cell.score, cell.grade] : ['', ''];
+      }),
+    ]);
+    const summary = [
+      ['Module Code', 'Module Name', 'Total Sit', 'A', 'B', 'C', 'D', 'F', 'Pass No.', 'Pass %', 'Fail No.', 'Fail %'],
+      ...modules.map((m) => [m.code, m.name, m.sit, m.A, m.B, m.C, m.D, m.F, m.pass, m.pass_pct, m.fail, m.fail_pct]),
+      [],
+      ['Overall pass %', sheet.overall.pass_pct, 'Overall fail %', sheet.overall.fail_pct],
+      ['Male', sheet.sit_status.male, 'Female', sheet.sit_status.female, 'Not recorded', sheet.sit_status.unknown ?? 0, 'Total', sheet.sit_status.total],
+    ];
+
+    const ws = XLSX.utils.aoa_to_sheet([[sheetTitle(sheet.meta)], [sheet.meta.program], [], header, ...data]);
+    ws['!cols'] = [{ wch: 5 }, { wch: 32 }, { wch: 20 }, { wch: 26 }, { wch: 8 }, ...courses.flatMap(() => [{ wch: 14 }, { wch: 7 }])];
+    XLSX.utils.book_append_sheet(wb, ws, name(sheet.meta.program));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(summary), name(sheet.meta.program, ' summary'));
+  }
+
+  XLSX.writeFile(wb, sheets.length === 1 ? `results-${sheets[0].meta.program.replace(/[^a-z0-9]+/gi, '-')}.xlsx` : 'results-all-programs.xlsx');
 }

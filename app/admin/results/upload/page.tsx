@@ -9,12 +9,12 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { TablePagination, usePagination } from '@/components/shared/table-pagination';
-import { coursesApi, departmentsApi, examResultsApi, programsApi, type ExamResultImportResult } from '@/lib/api';
+import { coursesApi, departmentsApi, examResultsApi, programsApi, type ExamResultImportResult, type ExamResultImportRow } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { downloadResultsTemplate, parseResultsFile, type ResultsParsedFile } from '@/lib/results-import';
-import { AlertTriangle, ArrowLeft, CheckCircle2, FileSpreadsheet, FileText, Upload } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, ChevronRight, FileSpreadsheet, FileText, Upload } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 
 const ALL = 'all';
 
@@ -49,8 +49,27 @@ export default function ResultsUploadPage() {
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<'all' | 'problems'>('all');
 
-  const shownRows = (preview?.rows ?? []).filter((r) => filter === 'all' || r.status === 'error');
-  const pagination = usePagination(shownRows, [preview, filter]);
+  // One line per student; their courses open in a dropdown.
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const students = useMemo(() => {
+    const map = new Map<string, { key: string; name: string | null; reg: string; lines: ExamResultImportRow[] }>();
+    for (const r of preview?.rows ?? []) {
+      const key = (r.registration_number || `row-${r.row}`).toLowerCase();
+      const g = map.get(key) ?? { key, name: r.student, reg: r.registration_number, lines: [] };
+      g.name = g.name || r.student;
+      g.lines.push(r);
+      map.set(key, g);
+    }
+    return [...map.values()];
+  }, [preview]);
+  const shownStudents = students.filter((g) => filter === 'all' || g.lines.some((l) => l.status === 'error'));
+  const pagination = usePagination(shownStudents, [preview, filter]);
+  const toggle = (key: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+    });
 
   useEffect(() => {
     departmentsApi.getAll().then((r: any) => setDepartments(Array.isArray(r.data) ? r.data : []));
@@ -85,6 +104,7 @@ export default function ResultsUploadPage() {
     setPreview(null);
     setFileName('');
     setFilter('all');
+    setOpen(new Set());
   };
 
   const handleTemplate = async (format: 'xlsx' | 'csv') => {
@@ -301,7 +321,7 @@ export default function ResultsUploadPage() {
           <CardHeader>
             <CardTitle>4. Preview and save</CardTitle>
             <CardDescription>
-              <strong>{preview.summary.create}</strong> new result(s) and <strong>{preview.summary.update}</strong> existing result(s) will be
+              <strong>{students.length}</strong> student(s) in the file: <strong>{preview.summary.create}</strong> new result(s) and <strong>{preview.summary.update}</strong> existing result(s) will be
               replaced
               {preview.summary.error > 0 && (
                 <>
@@ -324,10 +344,14 @@ export default function ResultsUploadPage() {
                 Rows marked "Replace" already have a result for that student and course. Saving replaces its scores and sets it to {status}.
               </p>
             )}
-            {preview.summary.error > 0 && (
+            {(
               <div className="flex gap-2">
-                <Button size="sm" variant={filter === 'all' ? 'default' : 'outline'} onClick={() => setFilter('all')}>All rows</Button>
-                <Button size="sm" variant={filter === 'problems' ? 'default' : 'outline'} onClick={() => setFilter('problems')}>Problems only</Button>
+                {preview.summary.error > 0 && <Button size="sm" variant={filter === 'all' ? 'default' : 'outline'} onClick={() => setFilter('all')}>All students</Button>}
+                {preview.summary.error > 0 && (
+                  <Button size="sm" variant={filter === 'problems' ? 'default' : 'outline'} onClick={() => setFilter('problems')}>Students with problems</Button>
+                )}
+                <Button size="sm" variant="ghost" onClick={() => setOpen(new Set(shownStudents.map((g) => g.key)))}>Open all</Button>
+                <Button size="sm" variant="ghost" onClick={() => setOpen(new Set())}>Close all</Button>
               </div>
             )}
 
@@ -335,50 +359,86 @@ export default function ResultsUploadPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-14">Row</TableHead>
+                    <TableHead className="w-10"></TableHead>
                     <TableHead>Student</TableHead>
-                    <TableHead>Course</TableHead>
-                    <TableHead>Term</TableHead>
-                    <TableHead className="text-right">CAT 1</TableHead>
-                    <TableHead className="text-right">CAT 2</TableHead>
-                    <TableHead className="text-right">Assign.</TableHead>
-                    <TableHead className="text-right">Exam</TableHead>
-                    <TableHead className="text-right">Total</TableHead>
+                    <TableHead>Registration number</TableHead>
+                    <TableHead className="text-center">Courses</TableHead>
                     <TableHead>Result</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {pagination.pageItems.map((r) => (
-                    <TableRow key={r.row} className={r.status === 'error' ? 'bg-red-50/50' : ''}>
-                      <TableCell className="text-muted-foreground">{r.row}</TableCell>
-                      <TableCell>
-                        <div className="font-medium">{r.student || '—'}</div>
-                        <div className="font-mono text-xs text-muted-foreground">{r.registration_number}</div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="font-mono text-xs">{r.course_code}</div>
-                        <div className="text-xs text-muted-foreground">{r.course}</div>
-                      </TableCell>
-                      <TableCell className="text-xs">{r.academic_year || '—'}{r.semester ? ` · Sem ${r.semester}` : ''}</TableCell>
-                      <TableCell className="text-right">{r.cat1 ?? '—'}</TableCell>
-                      <TableCell className="text-right">{r.cat2 ?? '—'}</TableCell>
-                      <TableCell className="text-right">{r.assignment ?? '—'}</TableCell>
-                      <TableCell className="text-right">{r.final_exam ?? '—'}</TableCell>
-                      <TableCell className="text-right font-medium">{r.total !== null ? `${r.total} (${r.grade})` : '—'}</TableCell>
-                      <TableCell>
-                        {r.status === 'error' ? (
-                          <div>
-                            <Badge variant="destructive">Problem</Badge>
-                            <div className="mt-1 max-w-xs text-xs text-red-600">{r.errors.join('. ')}</div>
-                          </div>
-                        ) : r.status === 'update' ? (
-                          <Badge variant="outline">Replace</Badge>
-                        ) : (
-                          <Badge>New</Badge>
+                  {pagination.pageItems.map((g) => {
+                    const isOpen = open.has(g.key);
+                    const bad = g.lines.filter((l) => l.status === 'error').length;
+                    const upd = g.lines.filter((l) => l.status === 'update').length;
+                    const add = g.lines.filter((l) => l.status === 'create').length;
+                    return (
+                      <Fragment key={g.key}>
+                        <TableRow className={`cursor-pointer ${bad ? 'bg-red-50/50' : ''}`} onClick={() => toggle(g.key)}>
+                          <TableCell>{isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</TableCell>
+                          <TableCell className="font-medium">{g.name || '—'}</TableCell>
+                          <TableCell className="font-mono text-xs">{g.reg || '—'}</TableCell>
+                          <TableCell className="text-center">{g.lines.length}</TableCell>
+                          <TableCell className="space-x-1">
+                            {add > 0 && <Badge>{add} new</Badge>}
+                            {upd > 0 && <Badge variant="outline">{upd} replace</Badge>}
+                            {bad > 0 && <Badge variant="destructive">{bad} problem</Badge>}
+                          </TableCell>
+                        </TableRow>
+                        {isOpen && (
+                          <TableRow className="bg-muted/30 hover:bg-muted/30">
+                            <TableCell></TableCell>
+                            <TableCell colSpan={4} className="p-2">
+                              <Table>
+                                <TableHeader>
+                                  <TableRow>
+                                    <TableHead className="w-12">Row</TableHead>
+                                    <TableHead>Course</TableHead>
+                                    <TableHead>Term</TableHead>
+                                    <TableHead className="text-right">CAT 1</TableHead>
+                                    <TableHead className="text-right">CAT 2</TableHead>
+                                    <TableHead className="text-right">Assign.</TableHead>
+                                    <TableHead className="text-right">Exam</TableHead>
+                                    <TableHead className="text-right">Total</TableHead>
+                                    <TableHead>Result</TableHead>
+                                  </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                  {g.lines.map((r) => (
+                                    <TableRow key={r.row} className={r.status === 'error' ? 'bg-red-50/60' : ''}>
+                                      <TableCell className="text-muted-foreground">{r.row}</TableCell>
+                                      <TableCell>
+                                        <span className="font-mono text-xs">{r.course_code}</span>
+                                        {r.course && <span className="ml-2 text-xs text-muted-foreground">{r.course}</span>}
+                                      </TableCell>
+                                      <TableCell className="text-xs">{r.academic_year || '—'}{r.semester ? ` · Sem ${r.semester}` : ''}</TableCell>
+                                      <TableCell className="text-right">{r.cat1 ?? '—'}</TableCell>
+                                      <TableCell className="text-right">{r.cat2 ?? '—'}</TableCell>
+                                      <TableCell className="text-right">{r.assignment ?? '—'}</TableCell>
+                                      <TableCell className="text-right">{r.final_exam ?? '—'}</TableCell>
+                                      <TableCell className="text-right font-medium">{r.total !== null ? `${r.total} (${r.grade})` : '—'}</TableCell>
+                                      <TableCell>
+                                        {r.status === 'error' ? (
+                                          <div>
+                                            <Badge variant="destructive">Problem</Badge>
+                                            <div className="mt-1 max-w-xs text-xs text-red-600">{r.errors.join('. ')}</div>
+                                          </div>
+                                        ) : r.status === 'update' ? (
+                                          <Badge variant="outline">Replace</Badge>
+                                        ) : (
+                                          <Badge>New</Badge>
+                                        )}
+                                      </TableCell>
+                                    </TableRow>
+                                  ))}
+                                </TableBody>
+                              </Table>
+                            </TableCell>
+                          </TableRow>
                         )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                      </Fragment>
+                    );
+                  })}
                 </TableBody>
               </Table>
               <TablePagination
@@ -386,7 +446,7 @@ export default function ResultsUploadPage() {
                 pageSize={pagination.pageSize}
                 totalPages={pagination.totalPages}
                 start={pagination.start}
-                total={shownRows.length}
+                total={shownStudents.length}
                 onPageChange={pagination.setPage}
                 onPageSizeChange={pagination.setPageSize}
               />

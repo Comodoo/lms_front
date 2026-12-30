@@ -23,7 +23,7 @@ export default function PrintResultsPage() {
   const [academicYears, setAcademicYears] = useState<string[]>([]);
 
   const [departmentId, setDepartmentId] = useState(ALL);
-  const [programId, setProgramId] = useState('');
+  const [programId, setProgramId] = useState(ALL);
   const [intake, setIntake] = useState(ALL);
   const [year, setYear] = useState(ALL);
   const [semester, setSemester] = useState(ALL);
@@ -31,7 +31,7 @@ export default function PrintResultsPage() {
   const [component, setComponent] = useState('total');
   const [include, setInclude] = useState('published');
 
-  const [sheet, setSheet] = useState<ResultSheet | null>(null);
+  const [sheets, setSheets] = useState<ResultSheet[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -46,9 +46,8 @@ export default function PrintResultsPage() {
     setAcademicYear(ALL);
     setIntakes([]);
     setAcademicYears([]);
-    setSheet(null);
-    if (!programId) return;
-    examResultsApi.broadsheetOptions(programId).then((r) => {
+    setSheets(null);
+    examResultsApi.broadsheetOptions(programId === ALL ? '' : programId).then((r) => {
       setIntakes(r.data?.intakes ?? []);
       setAcademicYears(r.data?.academic_years ?? []);
     });
@@ -57,14 +56,11 @@ export default function PrintResultsPage() {
   const programOptions = programs.filter((p) => departmentId === ALL || String(p.department_id) === departmentId);
 
   const generate = async () => {
-    if (!programId) {
-      setError('Choose a program first.');
-      return;
-    }
     setError('');
     setLoading(true);
     const res = await examResultsApi.broadsheet({
-      program_id: programId,
+      program_id: programId !== ALL ? programId : undefined,
+      department_id: departmentId !== ALL ? departmentId : undefined,
       intake: intake !== ALL ? intake : undefined,
       year: year !== ALL ? year : undefined,
       semester: semester !== ALL ? semester : undefined,
@@ -74,16 +70,21 @@ export default function PrintResultsPage() {
     });
     setLoading(false);
     if (res.error || !res.data) {
-      setSheet(null);
+      setSheets(null);
       setError(res.error || 'Could not load the results.');
       return;
     }
-    setSheet(res.data as ResultSheet);
+    setSheets((res.data as { sheets: ResultSheet[] }).sheets);
   };
 
+  const totalStudents = sheets?.reduce((n, sh) => n + sh.rows.length, 0) ?? 0;
+  const totalModules = sheets?.reduce((n, sh) => n + sh.courses.length, 0) ?? 0;
+  const hidden = sheets?.reduce((n, sh) => n + (sh.hidden_unpublished ?? 0), 0) ?? 0;
+  const unknownGender = sheets?.reduce((n, sh) => n + (sh.sit_status.unknown ?? 0), 0) ?? 0;
+
   const html = useMemo(
-    () => (sheet ? buildResultSheetHtml(sheet, `${typeof window !== 'undefined' ? window.location.origin : ''}/logo.png`) : ''),
-    [sheet]
+    () => (sheets ? buildResultSheetHtml(sheets, `${typeof window !== 'undefined' ? window.location.origin : ''}/logo.png`) : ''),
+    [sheets]
   );
 
   return (
@@ -107,7 +108,7 @@ export default function PrintResultsPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
               <Label>Department</Label>
-              <Select value={departmentId} onValueChange={(v) => { setDepartmentId(v); setProgramId(''); }}>
+              <Select value={departmentId} onValueChange={(v) => { setDepartmentId(v); setProgramId(ALL); }}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL}>All departments</SelectItem>
@@ -118,15 +119,16 @@ export default function PrintResultsPage() {
             <div className="space-y-1.5">
               <Label>Program</Label>
               <Select value={programId} onValueChange={setProgramId}>
-                <SelectTrigger><SelectValue placeholder="Select program" /></SelectTrigger>
+                <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
+                  <SelectItem value={ALL}>All programs</SelectItem>
                   {programOptions.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
               <Label>Intake</Label>
-              <Select value={intake} onValueChange={setIntake} disabled={!programId}>
+              <Select value={intake} onValueChange={setIntake} >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL}>All intakes</SelectItem>
@@ -157,7 +159,7 @@ export default function PrintResultsPage() {
             </div>
             <div className="space-y-1.5">
               <Label>Academic year</Label>
-              <Select value={academicYear} onValueChange={setAcademicYear} disabled={!programId}>
+              <Select value={academicYear} onValueChange={setAcademicYear} >
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL}>All academic years</SelectItem>
@@ -189,15 +191,15 @@ export default function PrintResultsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={generate} disabled={loading || !programId}>
+            <Button onClick={generate} disabled={loading}>
               <Search className="mr-2 h-4 w-4" /> {loading ? 'Loading…' : 'Show results'}
             </Button>
-            {sheet && (
+            {sheets && (
               <>
-                <Button variant="outline" onClick={() => printResultSheetHtml(html)} disabled={sheet.rows.length === 0}>
+                <Button variant="outline" onClick={() => printResultSheetHtml(html)} disabled={totalStudents === 0}>
                   <Printer className="mr-2 h-4 w-4" /> Print
                 </Button>
-                <Button variant="outline" onClick={() => exportResultSheetExcel(sheet)} disabled={sheet.rows.length === 0}>
+                <Button variant="outline" onClick={() => exportResultSheetExcel(sheets)} disabled={totalStudents === 0}>
                   <FileSpreadsheet className="mr-2 h-4 w-4" /> Export Excel
                 </Button>
               </>
@@ -214,15 +216,32 @@ export default function PrintResultsPage() {
         </CardContent>
       </Card>
 
-      {sheet && (
+      {sheets && (
         <Card>
           <CardHeader>
             <CardTitle>Preview</CardTitle>
             <CardDescription>
-              {sheet.rows.length} student(s), {sheet.courses.length} module(s). Printing uses A4 landscape; choose A3 in the print dialog if there are many modules.
+              {sheets.length} program(s), {totalStudents} student(s), {totalModules} module column(s). Printing uses A4 landscape; choose A3 in the print dialog if there are many modules.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-3">
+            {hidden > 0 && (
+              <Alert>
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle>{hidden} result(s) are not shown</AlertTitle>
+                <AlertDescription>They are not published yet. Publish them, or set "Results to include" to "All" to print them anyway.</AlertDescription>
+              </Alert>
+            )}
+            {totalModules === 0 && totalStudents > 0 && hidden === 0 && (
+              <Alert>
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle>No results found for these students</AlertTitle>
+                <AlertDescription>Check the semester and academic year, or upload the results first.</AlertDescription>
+              </Alert>
+            )}
+            {unknownGender > 0 && (
+              <p className="text-sm text-muted-foreground">{unknownGender} student(s) have no gender recorded, so they appear as "Not recorded" in the sit status. Add gender to their records (or re-import with a Gender column) to count them as male or female.</p>
+            )}
             <iframe title="Result sheet preview" srcDoc={html} className="h-[75vh] w-full rounded-md border bg-white" />
           </CardContent>
         </Card>

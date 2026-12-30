@@ -5,6 +5,7 @@ import Swal from 'sweetalert2';
 import { CheckCircle, ChevronDown, ChevronUp, Printer, Undo2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Pagination, PaginationContent, PaginationItem, PaginationNext, PaginationPrevious } from '@/components/ui/pagination';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { paymentsApi } from '@/lib/api';
@@ -20,6 +21,8 @@ interface StudentPaymentTableProps {
   /** Show only this many students, most recent activity first. */
   limit?: number;
   pageSize?: number;
+  /** Show tick boxes to approve or disapprove several students at once. */
+  selectable?: boolean;
 }
 
 function studentName(payment: any) {
@@ -81,11 +84,13 @@ const statusClasses: Record<string, string> = {
   failed: 'text-red-700 bg-red-50 border-red-200',
 };
 
-export function StudentPaymentTable({ payments, onApproved, onDisapproved, limit, pageSize = 10 }: StudentPaymentTableProps) {
+export function StudentPaymentTable({ payments, onApproved, onDisapproved, limit, pageSize = 10, selectable = false }: StudentPaymentTableProps) {
   const { can } = useAuth();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [approvingId, setApprovingId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   const allStudents = groupByStudent(payments);
   const students = limit ? allStudents.slice(0, limit) : allStudents;
@@ -93,6 +98,74 @@ export function StudentPaymentTable({ payments, onApproved, onDisapproved, limit
   // Filters can shrink the list while a later page is selected.
   const page = Math.min(currentPage, totalPages);
   const visible = students.slice((page - 1) * pageSize, page * pageSize);
+
+  const canVerify = selectable && can('payments', 'verify');
+  const picked = students.filter((s) => selected.has(s.key));
+  const pendingTargets = picked.flatMap((s) => s.payments.filter((p) => p.status === 'pending').map((p) => ({ payment: p, name: s.name })));
+  const completedTargets = picked.flatMap((s) => s.payments.filter((p) => p.status === 'completed').map((p) => ({ payment: p, name: s.name })));
+  const allTicked = students.length > 0 && students.every((s) => selected.has(s.key));
+
+  const toggleStudent = (key: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+    });
+  const toggleAll = () => setSelected(allTicked ? new Set() : new Set(students.map((s) => s.key)));
+
+  // Runs the single-payment call for every target, a few at a time, and reports what failed.
+  const runBulk = async (kind: 'approve' | 'disapprove') => {
+    const targets = kind === 'approve' ? pendingTargets : completedTargets;
+    if (targets.length === 0) return;
+    const studentCount = new Set(targets.map((t) => t.name + t.payment.registration_id)).size;
+    const amount = sumAmounts(targets.map((t) => t.payment));
+
+    const confirmation = await Swal.fire({
+      title: kind === 'approve' ? `Approve ${targets.length} payment(s)?` : `Disapprove ${targets.length} payment(s)?`,
+      text:
+        kind === 'approve'
+          ? `Confirm that TSH ${amount.toLocaleString()} from ${studentCount} student(s) has been received.`
+          : `TSH ${amount.toLocaleString()} from ${studentCount} student(s) will go back to pending.`,
+      icon: kind === 'approve' ? 'question' : 'warning',
+      input: kind === 'disapprove' ? 'text' : undefined,
+      inputPlaceholder: 'Reason (optional), e.g. approved the wrong students',
+      showCancelButton: true,
+      confirmButtonColor: kind === 'disapprove' ? '#dc2626' : undefined,
+      confirmButtonText: kind === 'approve' ? 'Approve all' : 'Yes, disapprove all',
+      reverseButtons: kind === 'disapprove',
+    });
+    if (!confirmation.isConfirmed) return;
+
+    const failures: string[] = [];
+    let done = 0;
+    let next = 0;
+    setProgress({ done: 0, total: targets.length });
+
+    const worker = async () => {
+      while (next < targets.length) {
+        const { payment, name } = targets[next++];
+        const res: any =
+          kind === 'approve'
+            ? await paymentsApi.verifyCashPayment(payment.id, {})
+            : await paymentsApi.unverifyPayment(payment.id, { reason: confirmation.value || undefined });
+        if (res.error) failures.push(`${name}: ${res.error}`);
+        else (kind === 'approve' ? onApproved : onDisapproved)?.(payment.id);
+        setProgress({ done: ++done, total: targets.length });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, targets.length) }, worker));
+
+    setProgress(null);
+    setSelected(new Set());
+    const ok = targets.length - failures.length;
+    Swal.fire({
+      title: failures.length ? 'Finished with problems' : 'Done',
+      html: `${ok} of ${targets.length} payment(s) ${kind === 'approve' ? 'approved' : 'disapproved'}.${
+        failures.length ? `<br><br><small>${failures.slice(0, 5).map((f) => f.replace(/</g, '&lt;')).join('<br>')}${failures.length > 5 ? `<br>and ${failures.length - 5} more` : ''}</small>` : ''
+      }`,
+      icon: failures.length ? 'warning' : 'success',
+    });
+  };
 
   const approve = async (payment: any, name: string) => {
     const confirmation = await Swal.fire({
@@ -144,10 +217,39 @@ export function StudentPaymentTable({ payments, onApproved, onDisapproved, limit
 
   return (
     <div>
+      {canVerify && selected.size > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-3">
+          <span className="text-sm font-medium">
+            {picked.length} student(s) selected
+            <span className="ml-2 text-muted-foreground">
+              {pendingTargets.length} pending · {completedTargets.length} approved
+            </span>
+          </span>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {progress && <span className="text-sm text-muted-foreground">Working… {progress.done}/{progress.total}</span>}
+            <Button size="sm" disabled={!!progress || pendingTargets.length === 0} onClick={() => runBulk('approve')}>
+              <CheckCircle className="mr-2 h-4 w-4" />
+              Approve selected ({pendingTargets.length})
+            </Button>
+            {onDisapproved && (
+              <Button size="sm" variant="outline" className="border-red-200 text-red-600 hover:bg-red-50" disabled={!!progress || completedTargets.length === 0} onClick={() => runBulk('disapprove')}>
+                <Undo2 className="mr-2 h-4 w-4" />
+                Disapprove selected ({completedTargets.length})
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" disabled={!!progress} onClick={() => setSelected(new Set())}>Clear</Button>
+          </div>
+        </div>
+      )}
       <div className="overflow-x-auto">
         <Table>
           <TableHeader className="bg-muted/50">
             <TableRow>
+              {canVerify && (
+                <TableHead className="w-10">
+                  <Checkbox checked={allTicked} onCheckedChange={toggleAll} aria-label="Select all students" disabled={students.length === 0} />
+                </TableHead>
+              )}
               <TableHead className="w-12"></TableHead>
               <TableHead>Student</TableHead>
               <TableHead>Program</TableHead>
@@ -160,7 +262,7 @@ export function StudentPaymentTable({ payments, onApproved, onDisapproved, limit
           <TableBody>
             {visible.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+                <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
                   No payments found
                 </TableCell>
               </TableRow>
@@ -171,6 +273,11 @@ export function StudentPaymentTable({ payments, onApproved, onDisapproved, limit
               return (
                 <React.Fragment key={student.key}>
                   <TableRow className="cursor-pointer hover:bg-muted/50" onClick={toggle}>
+                    {canVerify && (
+                      <TableCell className="w-10" onClick={(e) => e.stopPropagation()}>
+                        <Checkbox checked={selected.has(student.key)} onCheckedChange={() => toggleStudent(student.key)} aria-label={`Select ${student.name}`} />
+                      </TableCell>
+                    )}
                     <TableCell className="p-4">
                       <button type="button" aria-expanded={isOpen} aria-label={`Show payments for ${student.name}`} className="flex">
                         {isOpen ? (
@@ -193,7 +300,7 @@ export function StudentPaymentTable({ payments, onApproved, onDisapproved, limit
 
                   {isOpen && (
                     <TableRow className="hover:bg-transparent">
-                      <TableCell colSpan={7} className="p-0">
+                      <TableCell colSpan={8} className="p-0">
                         <div className="p-4 ml-8 border-l-2 border-primary/20 space-y-3">
                           <div className="flex items-center justify-between gap-2">
                             <h4 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">

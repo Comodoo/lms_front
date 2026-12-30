@@ -447,7 +447,7 @@ export function PaymentsWorkspace({ reportsHref }: { reportsHref?: string }) {
               </div>
             </CardHeader>
             <CardContent>
-              <StudentPaymentTable payments={filteredPayments} onApproved={markApproved} onDisapproved={markDisapproved} />
+              <StudentPaymentTable payments={filteredPayments} onApproved={markApproved} onDisapproved={markDisapproved} selectable />
             </CardContent>
           </Card>
         </TabsContent>
